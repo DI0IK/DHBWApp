@@ -191,14 +191,6 @@ fun MoodleLoginScreen(
                                     return super.shouldOverrideUrlLoading(view, request)
                                 }
 
-                                @Deprecated("Deprecated in Java")
-                                override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
-                                    if (url != null && handleTokenRedirection(url)) {
-                                        return true
-                                    }
-                                    return super.shouldOverrideUrlLoading(view, url)
-                                }
-
                                 private fun handleTokenRedirection(url: String): Boolean {
                                     if (url.startsWith("moodledirect://") || url.startsWith("moodlemobile://")) {
                                         val tokenSegment = url.substringAfter("token=")

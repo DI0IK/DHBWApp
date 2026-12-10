@@ -8,6 +8,7 @@ import dev.dominikstahl.dhbwapp.data.local.NextcloudSessionManager
 import dev.dominikstahl.dhbwapp.data.remote.NextcloudClient
 import dev.dominikstahl.dhbwapp.data.remote.NextcloudFile
 import dev.dominikstahl.dhbwapp.data.repository.NextcloudRepository
+import dev.dominikstahl.dhbwapp.data.local.UserPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,7 +34,8 @@ data class Breadcrumb(
 class NextcloudViewModel(
     private val repository: NextcloudRepository,
     private val context: Context,
-    private val client: NextcloudClient
+    private val client: NextcloudClient,
+    private val userPreferences: UserPreferences
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NextcloudUiState())
@@ -50,6 +52,7 @@ class NextcloudViewModel(
                 serverUrl = config.serverUrl
             )
             loadFiles("/")
+            triggerRecursiveSync()
         } else {
             _uiState.value = _uiState.value.copy(isInitializing = false)
         }
@@ -74,6 +77,7 @@ class NextcloudViewModel(
                         serverUrl = serverUrl
                     )
                     loadFiles("/")
+                    triggerRecursiveSync()
                     onResult(Result.success(Unit))
                 } else {
                     _uiState.value = _uiState.value.copy(isLoading = false)
@@ -95,7 +99,20 @@ class NextcloudViewModel(
 
     fun loadFiles(path: String) {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            val cachedFiles = repository.getCachedFilesInDirectory(path)
+            if (cachedFiles.isNotEmpty()) {
+                val sorted = cachedFiles.sortedByDescending { it.isDirectory }.sortedBy { it.name.lowercase() }
+                val breadcrumbs = buildBreadcrumbs(path)
+                _uiState.value = _uiState.value.copy(
+                    files = sorted,
+                    currentPath = path,
+                    breadcrumbs = breadcrumbs,
+                    isLoading = false
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            }
+
             val result = repository.listFiles(path, context.cacheDir)
             result.fold(
                 onSuccess = { files ->
@@ -109,10 +126,12 @@ class NextcloudViewModel(
                     )
                 },
                 onFailure = { e ->
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        error = e.message ?: "Fehler beim Laden"
-                    )
+                    if (cachedFiles.isEmpty()) {
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            error = e.message ?: "Fehler beim Laden"
+                        )
+                    }
                 }
             )
         }
@@ -133,7 +152,23 @@ class NextcloudViewModel(
     }
 
     fun refresh() {
-        loadFiles(_uiState.value.currentPath)
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            val syncResult = repository.syncAllFilesRecursive()
+            if (syncResult.isSuccess) {
+                userPreferences.setNextcloudLastSyncTime(System.currentTimeMillis())
+            }
+            loadFiles(_uiState.value.currentPath)
+        }
+    }
+
+    fun triggerRecursiveSync() {
+        viewModelScope.launch {
+            val syncResult = repository.syncAllFilesRecursive()
+            if (syncResult.isSuccess) {
+                userPreferences.setNextcloudLastSyncTime(System.currentTimeMillis())
+            }
+        }
     }
 
     private fun buildBreadcrumbs(path: String): List<Breadcrumb> {
@@ -188,14 +223,19 @@ class NextcloudViewModel(
         }
     }
 
+    fun isFileDownloaded(ncFile: NextcloudFile): Boolean {
+        return repository.getCachedFile(ncFile.path, context.cacheDir) != null
+    }
+
     class Factory(
         private val repository: NextcloudRepository,
         private val context: Context,
-        private val client: NextcloudClient
+        private val client: NextcloudClient,
+        private val userPreferences: UserPreferences
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return NextcloudViewModel(repository, context, client) as T
+            return NextcloudViewModel(repository, context, client, userPreferences) as T
         }
     }
 }

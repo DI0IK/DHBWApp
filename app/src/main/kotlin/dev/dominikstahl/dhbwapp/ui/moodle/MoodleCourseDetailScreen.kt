@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -334,7 +335,7 @@ fun MoodleCourseAssignmentCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Default.Assignment,
+                imageVector = Icons.AutoMirrored.Filled.Assignment,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary
             )
@@ -388,7 +389,7 @@ fun MoodleMaterialCard(
             }
         } else {
             when (item.type) {
-                "assign" -> Icons.Default.Assignment
+                "assign" -> Icons.AutoMirrored.Filled.Assignment
                 "folder" -> Icons.Default.Folder
                 "url" -> Icons.Default.Link
                 else -> Icons.Default.Description

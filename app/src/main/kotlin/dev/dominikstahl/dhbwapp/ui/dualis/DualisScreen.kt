@@ -18,8 +18,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
+import dev.dominikstahl.dhbwapp.ui.components.BentoCard
+import dev.dominikstahl.dhbwapp.ui.components.DhbwEmptyState
+import dev.dominikstahl.dhbwapp.ui.components.DhbwErrorState
+import dev.dominikstahl.dhbwapp.ui.components.DhbwPullToRefreshBox
+import dev.dominikstahl.dhbwapp.ui.components.DhbwTopBar
+import dev.dominikstahl.dhbwapp.ui.theme.DhbwTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -109,14 +117,16 @@ fun DualisScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Dualis Noten", fontWeight = FontWeight.Bold) },
-                windowInsets = WindowInsets(0.dp),
+            DhbwTopBar(
+                title = "Dualis Noten",
+                subtitle = state.gpa?.let { "Gesamt-GPA: ${it.totalGPA}" },
+                onBackClick = onBackClick,
                 actions = {
                     if (state.isLoggedIn) {
                         IconButton(onClick = { viewModel.logout() }) {
-                            Icon(Icons.Default.Logout, contentDescription = "Abmelden")
+                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Abmelden")
                         }
                     }
                 }
@@ -162,6 +172,8 @@ fun DualisScreen(
                         state = state,
                         onSemesterSelect = { viewModel.selectSemester(it) },
                         onLoadExams = { semIdx, courseIdx -> viewModel.loadExamsForCourse(semIdx, courseIdx) },
+                        onSearchQueryChange = { viewModel.updateSearchQuery(it) },
+                        onFilterChange = { viewModel.updateFilter(it) },
                         onRefresh = { viewModel.loadData() },
                         onDocumentClick = { url ->
                             val fullUrl = if (url.startsWith("http")) url else "https://dualis.dhbw.de$url"
@@ -197,7 +209,7 @@ fun DualisLoginView(
         verticalArrangement = Arrangement.Center
     ) {
         Icon(
-            imageVector = Icons.Default.FactCheck,
+            imageVector = Icons.AutoMirrored.Filled.FactCheck,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(64.dp)
@@ -281,6 +293,8 @@ fun DualisDashboard(
     state: DualisUiState,
     onSemesterSelect: (Int) -> Unit,
     onLoadExams: (Int, Int) -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onFilterChange: (DualisFilter) -> Unit,
     onRefresh: () -> Unit,
     onDocumentClick: (String) -> Unit
 ) {
@@ -312,7 +326,7 @@ fun DualisDashboard(
                         modifier = Modifier
                             .size(8.dp)
                             .background(
-                                color = if (state.workerState == "RUNNING") MaterialTheme.colorScheme.primary else Color(0xFF4CAF50),
+                                color = if (state.workerState == "RUNNING") MaterialTheme.colorScheme.primary else DhbwTheme.colors.success,
                                 shape = CircleShape
                             )
                     )
@@ -333,15 +347,52 @@ fun DualisDashboard(
 
         TabRow(
             selectedTabIndex = selectedTab,
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.primary
         ) {
             tabs.forEachIndexed { index, title ->
                 Tab(
                     selected = selectedTab == index,
                     onClick = { selectedTab = index },
-                    text = { Text(title) }
+                    text = { Text(title, fontWeight = FontWeight.SemiBold) }
                 )
+            }
+        }
+
+        if (selectedTab != 2) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = state.searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = { Text("Modul oder Kurs suchen...") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (state.searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onSearchQueryChange("") }) {
+                                Icon(Icons.Default.Clear, contentDescription = "Suche leeren")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DualisFilter.entries.forEach { filterOption ->
+                        FilterChip(
+                            selected = state.filter == filterOption,
+                            onClick = { onFilterChange(filterOption) },
+                            label = { Text(filterOption.label) }
+                        )
+                    }
+                }
             }
         }
 
@@ -394,51 +445,64 @@ fun GradesTab(
         }
 
         if (state.error != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(state.error, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(onClick = onRefresh) {
-                        Text("Erneut versuchen")
-                    }
-                }
-            }
+            DhbwErrorState(
+                message = state.error,
+                onRetry = onRefresh,
+            )
         } else {
             val semester = state.semesters.getOrNull(state.selectedSemesterIndex)
-            val courses = semester?.courses ?: emptyList()
+            val allCourses = semester?.courses ?: emptyList()
+            val query = state.searchQuery.trim().lowercase()
+            val courses = allCourses.filter { course ->
+                val matchesQuery = query.isEmpty() ||
+                    course.name.lowercase().contains(query) ||
+                    course.number.lowercase().contains(query)
+                val hasGrade = dev.dominikstahl.dhbwapp.data.remote.DualisHtmlParser.isMeaningfulGrade(course.grade)
+                val matchesFilter = when (state.filter) {
+                    DualisFilter.ALL -> true
+                    DualisFilter.PASSED -> hasGrade
+                    DualisFilter.OPEN -> !hasGrade
+                }
+                matchesQuery && matchesFilter
+            }
 
             var selectedCourse by remember { mutableStateOf<DualisSemesterCourse?>(null) }
 
-            if (courses.isEmpty() && state.loading) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            } else if (courses.isEmpty()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        "Keine Kurse für dieses Semester gefunden.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            DhbwPullToRefreshBox(
+                isRefreshing = state.loading,
+                onRefresh = onRefresh,
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            ) {
+                if (courses.isEmpty() && state.loading) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                } else if (courses.isEmpty()) {
+                    DhbwEmptyState(
+                        title = "Keine Kurse gefunden",
+                        message = if (allCourses.isEmpty()) {
+                            "Für dieses Semester sind noch keine Kurse vorhanden."
+                        } else {
+                            "Keine Kurse passen zum aktuellen Filter."
+                        },
+                        icon = Icons.Default.School,
                     )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    itemsIndexed(courses) { courseIdx, course ->
-                        CourseGradeCard(
-                            course = course,
-                            onClick = {
-                                selectedCourse = course
-                                onLoadExams(state.selectedSemesterIndex, courseIdx)
-                            }
-                        )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        itemsIndexed(courses) { _, course ->
+                            val originalIndex = allCourses.indexOf(course).coerceAtLeast(0)
+                            CourseGradeCard(
+                                course = course,
+                                onClick = {
+                                    selectedCourse = course
+                                    onLoadExams(state.selectedSemesterIndex, originalIndex)
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -635,17 +699,17 @@ fun GradeBadge(grade: String, small: Boolean = false) {
     val isBestanden = cleanGrade.lowercase() == "b" || cleanGrade.lowercase() == "bestanden"
     val badgeColor = when {
         cleanGrade.isEmpty() -> MaterialTheme.colorScheme.surfaceVariant
-        isBestanden -> MaterialTheme.colorScheme.primaryContainer
-        cleanGrade.startsWith("1") || cleanGrade.startsWith("2") -> MaterialTheme.colorScheme.primaryContainer
-        cleanGrade.startsWith("3") || cleanGrade.startsWith("4") -> Color(0xFFFFF3CD) // Yellow background
-        else -> MaterialTheme.colorScheme.errorContainer
+        isBestanden -> DhbwTheme.colors.successContainer
+        cleanGrade.startsWith("1") || cleanGrade.startsWith("2") -> DhbwTheme.colors.successContainer
+        cleanGrade.startsWith("3") || cleanGrade.startsWith("4") -> DhbwTheme.colors.warningContainer
+        else -> DhbwTheme.colors.dangerContainer
     }
     val textColor = when {
         cleanGrade.isEmpty() -> MaterialTheme.colorScheme.onSurfaceVariant
-        isBestanden -> MaterialTheme.colorScheme.onPrimaryContainer
-        cleanGrade.startsWith("1") || cleanGrade.startsWith("2") -> MaterialTheme.colorScheme.onPrimaryContainer
-        cleanGrade.startsWith("3") || cleanGrade.startsWith("4") -> Color(0xFF856404) // Dark yellow text
-        else -> MaterialTheme.colorScheme.onErrorContainer
+        isBestanden -> DhbwTheme.colors.onSuccessContainer
+        cleanGrade.startsWith("1") || cleanGrade.startsWith("2") -> DhbwTheme.colors.onSuccessContainer
+        cleanGrade.startsWith("3") || cleanGrade.startsWith("4") -> DhbwTheme.colors.onWarningContainer
+        else -> DhbwTheme.colors.onDangerContainer
     }
 
     Box(
@@ -681,6 +745,11 @@ fun ModulesTab(state: DualisUiState, onRefresh: () -> Unit) {
     val overall = state.overallData
     val gpa = state.gpa
 
+    DhbwPullToRefreshBox(
+        isRefreshing = state.loading,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -762,7 +831,18 @@ fun ModulesTab(state: DualisUiState, onRefresh: () -> Unit) {
             color = MaterialTheme.colorScheme.primary
         )
 
-        val courses = overall?.courses ?: emptyList()
+        val query = state.searchQuery.trim().lowercase()
+        val courses = (overall?.courses ?: emptyList()).filter { course ->
+            val matchesQuery = query.isEmpty() ||
+                course.moduleName.lowercase().contains(query) ||
+                course.moduleID.lowercase().contains(query)
+            val matchesFilter = when (state.filter) {
+                DualisFilter.ALL -> true
+                DualisFilter.PASSED -> course.passed || dev.dominikstahl.dhbwapp.data.remote.DualisHtmlParser.isMeaningfulGrade(course.grade)
+                DualisFilter.OPEN -> !course.passed && !dev.dominikstahl.dhbwapp.data.remote.DualisHtmlParser.isMeaningfulGrade(course.grade)
+            }
+            matchesQuery && matchesFilter
+        }
         if (courses.isEmpty()) {
             Box(
                 modifier = Modifier
@@ -782,6 +862,7 @@ fun ModulesTab(state: DualisUiState, onRefresh: () -> Unit) {
                 }
             }
         }
+    }
     }
 }
 

@@ -19,8 +19,11 @@ import dev.dominikstahl.dhbwapp.data.remote.DualisClient
 import dev.dominikstahl.dhbwapp.data.remote.DualisSemester
 import dev.dominikstahl.dhbwapp.data.remote.DualisSemesterCourse
 import dev.dominikstahl.dhbwapp.data.local.MoodleSessionManager
+import dev.dominikstahl.dhbwapp.data.local.NextcloudSessionManager
 import dev.dominikstahl.dhbwapp.data.remote.MoodleClient
+import dev.dominikstahl.dhbwapp.data.remote.NextcloudClient as NextcloudClientRemote
 import dev.dominikstahl.dhbwapp.data.repository.MoodleRepository
+import dev.dominikstahl.dhbwapp.data.repository.NextcloudRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
@@ -64,6 +67,7 @@ class DataSyncWorker(
         if (!selectedCourse.isNullOrBlank()) {
             try {
                 timetableRepository.syncLectures(selectedCourse)
+                userPreferences.setLecturesLastSyncTime(System.currentTimeMillis())
             } catch (e: Exception) {
                 e.printStackTrace()
                 hasFailure = true
@@ -74,6 +78,7 @@ class DataSyncWorker(
         if (!selectedSite.isNullOrBlank()) {
             try {
                 mensaRepository.syncMensaMenu(selectedSite)
+                userPreferences.setMensaLastSyncTime(System.currentTimeMillis())
             } catch (e: Exception) {
                 e.printStackTrace()
                 hasFailure = true
@@ -150,6 +155,26 @@ class DataSyncWorker(
             } catch (e: Exception) {
                 e.printStackTrace()
                 hasFailure = true
+            }
+        }
+
+        // 5. Sync Nextcloud if session exists
+        val nextcloudSessionManager = NextcloudSessionManager(applicationContext)
+        val nextcloudConfig = nextcloudSessionManager.getConfig()
+        if (nextcloudConfig != null) {
+            val nextcloudHttpClient = HttpClient(io.ktor.client.engine.okhttp.OkHttp) {
+                engine { config { followRedirects(true) } }
+            }
+            val nextcloudClient = NextcloudClientRemote(nextcloudHttpClient)
+            val nextcloudRepository = NextcloudRepository(nextcloudClient, nextcloudSessionManager, database.nextcloudDao())
+            try {
+                nextcloudRepository.syncAllFilesRecursive()
+                userPreferences.setNextcloudLastSyncTime(System.currentTimeMillis())
+            } catch (e: Exception) {
+                e.printStackTrace()
+                hasFailure = true
+            } finally {
+                nextcloudHttpClient.close()
             }
         }
 

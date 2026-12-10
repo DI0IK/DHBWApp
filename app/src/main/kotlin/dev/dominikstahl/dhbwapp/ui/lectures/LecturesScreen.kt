@@ -24,15 +24,17 @@ import dev.dominikstahl.dhbwapp.ui.components.MergedLectureEvent
 import dev.dominikstahl.dhbwapp.ui.components.TimetableContent
 
 import dev.dominikstahl.dhbwapp.data.repository.TimetableRepository
+import dev.dominikstahl.dhbwapp.data.local.UserPreferences
 
 @Composable
 fun LecturesScreen(
     timetableRepository: TimetableRepository,
+    userPreferences: UserPreferences,
     course: String,
     onEntityClick: (type: String, name: String) -> Unit,
 ) {
     val viewModel: LecturesViewModel = viewModel(
-        factory = LecturesViewModel.Factory(timetableRepository, course),
+        factory = LecturesViewModel.Factory(timetableRepository, userPreferences, course),
     )
     LaunchedEffect(course) {
         viewModel.setCourse(course)

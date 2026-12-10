@@ -18,7 +18,6 @@ import io.ktor.client.HttpClient
 
 class ApiClient(httpClient: HttpClient) {
     private val apiConfig = ApiConfiguration(basePath = "https://api.dhbw.app")
-    private val devApiConfig = ApiConfiguration(basePath = "https://api.dhbw.dev")
 
     private val sitesClient = SitesClient(httpClient)
     private val mensaClient = MensaClient(httpClient)
@@ -46,7 +45,7 @@ class ApiClient(httpClient: HttpClient) {
         parkingClient.getParkingLotUtilizations(apiConfig).unwrap()
 
     suspend fun getRoomAvailability(site: String, date: String): RoomAvailabilityResponse =
-        roomsClient.roomAvailability(site, date, devApiConfig).unwrap()
+        roomsClient.roomAvailability(site, date, apiConfig).unwrap()
 }
 
 class NetworkException(val error: NetworkError) : Exception(error.toString())

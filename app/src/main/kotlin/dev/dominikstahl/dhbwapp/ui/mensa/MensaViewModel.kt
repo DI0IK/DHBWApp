@@ -14,6 +14,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 
 import dev.dominikstahl.dhbwapp.data.repository.MensaRepository
+import dev.dominikstahl.dhbwapp.data.local.UserPreferences
 import kotlinx.coroutines.Job
 
 data class MensaUiState(
@@ -25,6 +26,7 @@ data class MensaUiState(
 
 class MensaViewModel(
     private val mensaRepository: MensaRepository,
+    private val userPreferences: UserPreferences,
     private var site: String,
 ) : ViewModel() {
 
@@ -61,11 +63,13 @@ class MensaViewModel(
             _uiState.value = _uiState.value.copy(loading = true)
             try {
                 mensaRepository.syncMensaMenu(site)
-                _uiState.value = _uiState.value.copy(loading = false)
+                userPreferences.setMensaLastSyncTime(System.currentTimeMillis())
+                _uiState.value = _uiState.value.copy(loading = false, error = null)
             } catch (e: Exception) {
+                val hasCachedData = currentMenuDays.isNotEmpty()
                 _uiState.value = _uiState.value.copy(
                     loading = false,
-                    error = e.message ?: "Fehler beim Laden der Menüs",
+                    error = if (hasCachedData) null else (e.message ?: "Fehler beim Laden der Menüs"),
                 )
             }
         }
@@ -111,11 +115,12 @@ class MensaViewModel(
 
     class Factory(
         private val mensaRepository: MensaRepository,
+        private val userPreferences: UserPreferences,
         private val site: String,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return MensaViewModel(mensaRepository, site) as T
+            return MensaViewModel(mensaRepository, userPreferences, site) as T
         }
     }
 }

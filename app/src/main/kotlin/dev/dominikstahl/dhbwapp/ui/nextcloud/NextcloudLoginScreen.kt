@@ -5,8 +5,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
@@ -92,7 +92,7 @@ fun NextcloudLoginScreen(
                 leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                 trailingIcon = {
                     IconButton(onClick = { showHelp = !showHelp }) {
-                        Icon(Icons.Default.HelpOutline, contentDescription = "Hilfe")
+                        Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Hilfe")
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),

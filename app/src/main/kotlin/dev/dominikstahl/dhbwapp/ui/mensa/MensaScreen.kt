@@ -64,6 +64,7 @@ import dev.dominikstahl.dhbwapp.remote.models.MenuItem
 import java.text.NumberFormat
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import dev.dominikstahl.dhbwapp.data.local.UserPreferences
 import dev.dominikstahl.dhbwapp.data.repository.MensaRepository
 
 
@@ -123,11 +124,12 @@ private fun FilterRow(
 @Composable
 fun MensaScreen(
     mensaRepository: MensaRepository,
+    userPreferences: UserPreferences,
     site: String,
     userType: String?,
 ) {
     val viewModel: MensaViewModel = viewModel(
-        factory = MensaViewModel.Factory(mensaRepository, site),
+        factory = MensaViewModel.Factory(mensaRepository, userPreferences, site),
     )
     LaunchedEffect(site) {
         viewModel.setSite(site)

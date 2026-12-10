@@ -1,18 +1,27 @@
 package dev.dominikstahl.dhbwapp.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -41,6 +51,7 @@ import dev.dominikstahl.dhbwapp.ui.parking.ParkingScreen
 import dev.dominikstahl.dhbwapp.ui.rooms.RoomAvailabilityScreen
 import dev.dominikstahl.dhbwapp.ui.settings.SettingsScreen
 import dev.dominikstahl.dhbwapp.ui.theme.DhbwAppTheme
+import androidx.compose.material3.MaterialTheme
 import dev.dominikstahl.dhbwapp.ui.lectures.LecturesScreen
 import dev.dominikstahl.dhbwapp.ui.directory.DirectoryScreen
 import dev.dominikstahl.dhbwapp.ui.directory.EntityTimetableScreen
@@ -63,12 +74,142 @@ import dev.dominikstahl.dhbwapp.ui.nextcloud.NextcloudViewModel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+@Composable
+fun OfflineBanner(lastSyncTime: Long?) {
+    val formattedTime = remember(lastSyncTime) {
+        if (lastSyncTime != null) {
+            val instant = Instant.ofEpochMilli(lastSyncTime)
+            val dateTime = LocalDateTime.ofInstant(instant, ZoneId.systemDefault())
+            dateTime.format(DateTimeFormatter.ofPattern("dd.MM. HH:mm"))
+        } else {
+            null
+        }
+    }
+
+    val semanticColors = dev.dominikstahl.dhbwapp.ui.theme.DhbwTheme.colors
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = semanticColors.warningContainer,
+        contentColor = semanticColors.onWarningContainer,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Default.WifiOff,
+                contentDescription = "Offline",
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = if (formattedTime != null) "Offline • Datenstand: $formattedTime" else "Offline-Modus",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DhbwFloatingBottomBar(
+    currentRoute: String?,
+    onNavigate: (Screen) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shadowElevation = 6.dp,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                bottomNavItems.forEach { item ->
+                    val selected = currentRoute == item.screen.route
+                    val pillColor = if (selected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        Color.Transparent
+                    }
+                    val contentColor = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(pillColor)
+                            .clickable { onNavigate(item.screen) }
+                            .padding(horizontal = if (selected) 16.dp else 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = contentColor,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        AnimatedVisibility(visible = selected) {
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = contentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun DhbwApp(httpClient: HttpClient, userPreferences: UserPreferences) {
     val selectedSite by userPreferences.selectedSite.collectAsState(initial = null)
     val selectedCourse by userPreferences.selectedCourse.collectAsState(initial = null)
     val currentUserType by userPreferences.userType.collectAsState(initial = null)
+    val dynamicColorEnabled by userPreferences.dynamicColorEnabled.collectAsState(initial = false)
+    val pinnedShortcuts by userPreferences.pinnedShortcuts.collectAsState(initial = setOf("dualis", "rooms", "moodle"))
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -84,10 +225,32 @@ fun DhbwApp(httpClient: HttpClient, userPreferences: UserPreferences) {
     val moodleSessionManager = remember { MoodleSessionManager(context) }
     val moodleRepository = remember { MoodleRepository(moodleClient, database.moodleDao()) }
     val nextcloudHttpClient = remember { HttpClient(OkHttp) { engine { config { followRedirects(true) } } } }
+    DisposableEffect(Unit) {
+        onDispose { nextcloudHttpClient.close() }
+    }
     val nextcloudClient = remember { NextcloudClientRemote(nextcloudHttpClient) }
     val nextcloudSessionManager = remember { NextcloudSessionManager(context) }
     val nextcloudRepository = remember { NextcloudRepository(nextcloudClient, nextcloudSessionManager, database.nextcloudDao()) }
     val scope = rememberCoroutineScope()
+
+    val isOnline by remember { dev.dominikstahl.dhbwapp.util.NetworkMonitor(context).isOnline }.collectAsState(initial = true)
+    
+    val lecturesSyncTime by userPreferences.lecturesLastSyncTime.collectAsState(initial = null)
+    val mensaSyncTime by userPreferences.mensaLastSyncTime.collectAsState(initial = null)
+    val dualisSyncTime by userPreferences.lastSyncTime.collectAsState(initial = null)
+    val moodleSyncTime by userPreferences.moodleLastSyncTime.collectAsState(initial = null)
+    val nextcloudSyncTime by userPreferences.nextcloudLastSyncTime.collectAsState(initial = null)
+
+    val currentSyncTime = remember(currentRoute, lecturesSyncTime, mensaSyncTime, dualisSyncTime, moodleSyncTime, nextcloudSyncTime) {
+        when {
+            currentRoute == Screen.Lectures.route || currentRoute?.startsWith("entity_timetable/") == true -> lecturesSyncTime
+            currentRoute == Screen.Mensa.route -> mensaSyncTime
+            currentRoute == Screen.Dualis.route -> dualisSyncTime
+            currentRoute == Screen.Moodle.route || currentRoute?.startsWith("moodle_course_detail/") == true || currentRoute?.startsWith("moodle_material/") == true -> moodleSyncTime
+            currentRoute == Screen.Nextcloud.route || currentRoute?.startsWith("nextcloud_viewer") == true -> nextcloudSyncTime
+            else -> listOfNotNull(lecturesSyncTime, mensaSyncTime, dualisSyncTime, moodleSyncTime, nextcloudSyncTime).maxOrNull()
+        }
+    }
 
     val mainRoutes = listOf(Screen.Dashboard.route, Screen.Mensa.route, Screen.Lectures.route, Screen.More.route)
     val detailRoutes = listOf(
@@ -106,36 +269,44 @@ fun DhbwApp(httpClient: HttpClient, userPreferences: UserPreferences) {
     )
     val showBottomBar = selectedSite != null && currentRoute in mainRoutes + detailRoutes && currentRoute != Screen.MoodleMaterial.route && currentRoute != Screen.NextcloudViewer.route
 
-    DhbwAppTheme {
+    DhbwAppTheme(dynamicColor = dynamicColorEnabled) {
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 if (showBottomBar) {
-                    NavigationBar {
-                        bottomNavItems.forEach { item ->
-                            NavigationBarItem(
-                                selected = currentRoute == item.screen.route,
-                                 onClick = {
-                                     if (currentRoute != item.screen.route) {
-                                         navController.navigate(item.screen.route) {
-                                             popUpTo(Screen.Dashboard.route)
-                                             launchSingleTop = true
-                                         }
-                                     }
-                                 },
-                                icon = { Icon(item.icon, contentDescription = item.label) },
-                                label = { Text(item.label) },
-                            )
-                        }
-                    }
+                    DhbwFloatingBottomBar(
+                        currentRoute = currentRoute,
+                        onNavigate = { screen ->
+                            if (currentRoute != screen.route) {
+                                navController.navigate(screen.route) {
+                                    popUpTo(Screen.Dashboard.route)
+                                    launchSingleTop = true
+                                }
+                            }
+                        },
+                    )
                 }
             },
         ) { innerPadding ->
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-                contentAlignment = Alignment.TopCenter
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                AnimatedVisibility(
+                    visible = !isOnline,
+                    enter = expandVertically(),
+                    exit = shrinkVertically(),
+                ) {
+                    OfflineBanner(lastSyncTime = currentSyncTime)
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.TopCenter
+                ) {
                 NavHost(
                     navController = navController,
                     startDestination = if (selectedSite != null) Screen.Dashboard.route else Screen.Onboarding.route,
@@ -190,6 +361,7 @@ fun DhbwApp(httpClient: HttpClient, userPreferences: UserPreferences) {
                 composable(Screen.Mensa.route) {
                     MensaScreen(
                         mensaRepository = mensaRepository,
+                        userPreferences = userPreferences,
                         site = selectedSite ?: "",
                         userType = currentUserType,
                     )
@@ -197,14 +369,19 @@ fun DhbwApp(httpClient: HttpClient, userPreferences: UserPreferences) {
                 composable(Screen.Lectures.route) {
                     LecturesScreen(
                         timetableRepository = timetableRepository,
+                        userPreferences = userPreferences,
                         course = selectedCourse ?: "",
                         onEntityClick = { type, name ->
                             navController.navigate("entity_timetable/$type/$name")
                         }
                     )
                 }
-                 composable(Screen.More.route) {
+                composable(Screen.More.route) {
                     MoreScreen(
+                        pinnedShortcuts = pinnedShortcuts,
+                        onTogglePinnedShortcut = { id ->
+                            scope.launch { userPreferences.togglePinnedShortcut(id) }
+                        },
                         onParkingClick = {
                             navController.navigate(Screen.Parking.route)
                         },
@@ -367,7 +544,14 @@ fun DhbwApp(httpClient: HttpClient, userPreferences: UserPreferences) {
                             scope.launch {
                                 userPreferences.setSelectedUserType(type)
                             }
-                        }
+                        },
+                        dynamicColorEnabled = dynamicColorEnabled,
+                        onDynamicColorChange = { enabled ->
+                            scope.launch {
+                                userPreferences.setDynamicColorEnabled(enabled)
+                            }
+                        },
+                        onBackClick = { navController.popBackStack() },
                     )
                 }
                 composable(Screen.Directory.route) {
@@ -382,7 +566,7 @@ fun DhbwApp(httpClient: HttpClient, userPreferences: UserPreferences) {
                 }
                 composable(Screen.Nextcloud.route) {
                     val nextcloudViewModel: NextcloudViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
-                        factory = NextcloudViewModel.Factory(nextcloudRepository, context, nextcloudClient)
+                        factory = NextcloudViewModel.Factory(nextcloudRepository, context, nextcloudClient, userPreferences)
                     )
                     val ncState by nextcloudViewModel.uiState.collectAsState()
 
@@ -432,7 +616,7 @@ fun DhbwApp(httpClient: HttpClient, userPreferences: UserPreferences) {
                     val path = java.net.URLDecoder.decode(backStackEntry.arguments?.getString("path") ?: "", "UTF-8")
                     val name = java.net.URLDecoder.decode(backStackEntry.arguments?.getString("name") ?: "", "UTF-8")
                     val nextcloudViewModel: NextcloudViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
-                        factory = NextcloudViewModel.Factory(nextcloudRepository, context, nextcloudClient)
+                        factory = NextcloudViewModel.Factory(nextcloudRepository, context, nextcloudClient, userPreferences)
                     )
                     val ncFile = dev.dominikstahl.dhbwapp.data.remote.NextcloudFile(
                         path = path,
@@ -465,5 +649,6 @@ fun DhbwApp(httpClient: HttpClient, userPreferences: UserPreferences) {
             }
         }
     }
+}
 }
 }

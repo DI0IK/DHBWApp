@@ -59,9 +59,10 @@ class NextcloudRepository(
                         )
                     })
                 }
+                remoteFiles
+            } else {
+                throw remoteFiles.exceptionOrNull() ?: Exception("Server responded with failure")
             }
-
-            remoteFiles
         } catch (e: Exception) {
             val cached = withContext(Dispatchers.IO) {
                 dao.getFilesInDirectory(path)
@@ -79,6 +80,67 @@ class NextcloudRepository(
                 })
             } else {
                 Result.failure(e)
+            }
+        }
+    }
+
+    suspend fun syncAllFilesRecursive(): Result<Unit> {
+        val config = sessionManager.getConfig() ?: return Result.failure(Exception("Not logged in"))
+
+        return try {
+            val queue = java.util.ArrayDeque<String>()
+            queue.add("/")
+
+            while (queue.isNotEmpty()) {
+                val currentPath = queue.poll() ?: break
+                val remoteFilesResult = client.listFiles(
+                    serverUrl = config.serverUrl,
+                    username = config.username,
+                    password = config.appPassword,
+                    path = currentPath
+                )
+
+                if (remoteFilesResult.isSuccess) {
+                    val files = remoteFilesResult.getOrThrow()
+                    withContext(Dispatchers.IO) {
+                        dao.refreshDirectory(currentPath, files.map { ncFile ->
+                            CachedNextcloudFile(
+                                path = ncFile.path,
+                                name = ncFile.name,
+                                isDirectory = ncFile.isDirectory,
+                                size = ncFile.size,
+                                lastModified = ncFile.lastModified,
+                                contentType = ncFile.contentType,
+                                parentPath = currentPath
+                            )
+                        })
+                    }
+
+                    // Add subdirectories to queue
+                    for (file in files) {
+                        if (file.isDirectory) {
+                            queue.add(file.path)
+                        }
+                    }
+                }
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getCachedFilesInDirectory(path: String): List<NextcloudFile> {
+        return withContext(Dispatchers.IO) {
+            dao.getFilesInDirectory(path).map {
+                NextcloudFile(
+                    path = it.path,
+                    name = it.name,
+                    isDirectory = it.isDirectory,
+                    size = it.size,
+                    lastModified = it.lastModified,
+                    contentType = it.contentType
+                )
             }
         }
     }

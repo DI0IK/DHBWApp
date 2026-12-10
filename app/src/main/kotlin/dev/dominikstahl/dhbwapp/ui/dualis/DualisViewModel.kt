@@ -8,14 +8,26 @@ import dev.dominikstahl.dhbwapp.data.local.UserPreferences
 import dev.dominikstahl.dhbwapp.data.remote.DualisClient
 import dev.dominikstahl.dhbwapp.data.remote.DualisDocument
 import dev.dominikstahl.dhbwapp.data.remote.DualisGPA
+import dev.dominikstahl.dhbwapp.data.remote.DualisHtmlParser
 import dev.dominikstahl.dhbwapp.data.remote.DualisOverallData
 import dev.dominikstahl.dhbwapp.data.remote.DualisSemester
 import dev.dominikstahl.dhbwapp.data.remote.DualisSemesterCourse
 import dev.dominikstahl.dhbwapp.data.remote.DualisSession
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import androidx.work.WorkManager
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
+
+enum class DualisFilter(val label: String) {
+    ALL("Alle"),
+    PASSED("Bestanden"),
+    OPEN("Offen"),
+}
 
 data class DualisUiState(
     val isLoggedIn: Boolean = false,
@@ -31,6 +43,8 @@ data class DualisUiState(
     val isLocked: Boolean = false,
     val workerState: String? = null,
     val lastSyncTime: Long? = null,
+    val searchQuery: String = "",
+    val filter: DualisFilter = DualisFilter.ALL,
 )
 
 class DualisViewModel(
@@ -58,6 +72,68 @@ class DualisViewModel(
                 _uiState.value = _uiState.value.copy(lastSyncTime = time)
             }
         }
+        viewModelScope.launch {
+            userPreferences.dualisCoursesCache.collect { cacheJson ->
+                if (!cacheJson.isNullOrBlank() && _uiState.value.semesters.isEmpty()) {
+                    try {
+                        val parsed = Json.decodeFromString<List<DualisSemester>>(cacheJson).map { sem ->
+                            sem.copy(courses = DualisHtmlParser.deduplicateSemesterCourses(sem.courses))
+                        }
+                        _uiState.value = _uiState.value.copy(semesters = parsed)
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            userPreferences.dualisOverallCache.collect { cacheJson ->
+                if (!cacheJson.isNullOrBlank() && _uiState.value.overallData == null) {
+                    try {
+                        val parsed = Json.decodeFromString<DualisOverallData>(cacheJson)
+                        _uiState.value = _uiState.value.copy(
+                            overallData = parsed.copy(
+                                courses = DualisHtmlParser.deduplicateOverallCourses(parsed.courses)
+                            )
+                        )
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            userPreferences.dualisGpaCache.collect { cacheJson ->
+                if (!cacheJson.isNullOrBlank() && _uiState.value.gpa == null) {
+                    try {
+                        val parsed = Json.decodeFromString<DualisGPA>(cacheJson)
+                        _uiState.value = _uiState.value.copy(gpa = parsed)
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            userPreferences.dualisDocumentsCache.collect { cacheJson ->
+                if (!cacheJson.isNullOrBlank() && _uiState.value.documents.isEmpty()) {
+                    try {
+                        val parsed = Json.decodeFromString<List<DualisDocument>>(cacheJson)
+                        _uiState.value = _uiState.value.copy(documents = parsed)
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                }
+            }
+        }
+    }
+
+    fun updateSearchQuery(query: String) {
+        _uiState.value = _uiState.value.copy(searchQuery = query)
+    }
+
+    fun updateFilter(filter: DualisFilter) {
+        _uiState.value = _uiState.value.copy(filter = filter)
     }
 
     private fun checkSavedCredentials() {
@@ -128,15 +204,26 @@ class DualisViewModel(
         _uiState.value = _uiState.value.copy(loading = true, error = null)
         viewModelScope.launch {
             try {
-                // 1. Get semesters
-                val semesterList = dualisClient.getSemesters(currentSession)
-                
-                // 2. Get overall module data and GPA
-                val overall = dualisClient.getOverallData(currentSession)
-                val gpaData = dualisClient.getGPA(currentSession)
-                
-                // 3. Get documents
-                val docList = dualisClient.getDocuments(currentSession)
+                val (semesterList, overall, gpaData, docList) = coroutineScope {
+                    val semestersDeferred = async { dualisClient.getSemesters(currentSession) }
+                    val overallDeferred = async { dualisClient.getOverallData(currentSession) }
+                    val gpaDeferred = async { dualisClient.getGPA(currentSession) }
+                    val docsDeferred = async { dualisClient.getDocuments(currentSession) }
+                    listOf(
+                        semestersDeferred.await(),
+                        overallDeferred.await(),
+                        gpaDeferred.await(),
+                        docsDeferred.await(),
+                    )
+                }.let {
+                    @Suppress("UNCHECKED_CAST")
+                    Quad(
+                        it[0] as List<DualisSemester>,
+                        it[1] as DualisOverallData,
+                        it[2] as DualisGPA,
+                        it[3] as List<DualisDocument>,
+                    )
+                }
 
                 _uiState.value = _uiState.value.copy(
                     semesters = semesterList,
@@ -147,14 +234,25 @@ class DualisViewModel(
                     loading = false
                 )
 
-                // 4. Auto-load courses for the first semester if available
+                try {
+                    userPreferences.setDualisCoursesCache(Json.encodeToString(semesterList))
+                    userPreferences.setDualisOverallCache(Json.encodeToString(overall))
+                    userPreferences.setDualisGpaCache(Json.encodeToString(gpaData))
+                    userPreferences.setDualisDocumentsCache(Json.encodeToString(docList))
+                    userPreferences.setLastSyncTime(System.currentTimeMillis())
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+
+                // Auto-load courses for the first semester if available
                 if (semesterList.isNotEmpty()) {
                     loadCoursesForSemester(0)
                 }
             } catch (e: Exception) {
+                val hasCache = _uiState.value.semesters.isNotEmpty() || _uiState.value.overallData != null
                 _uiState.value = _uiState.value.copy(
                     loading = false,
-                    error = "Fehler beim Laden der Daten: ${e.message}"
+                    error = if (hasCache) null else ("Fehler beim Laden der Daten: ${e.message}")
                 )
             }
         }
@@ -183,10 +281,18 @@ class DualisViewModel(
                     semesters = updatedSemesters,
                     loading = false
                 )
+                
+                // Cache updated semesters (containing course grades)
+                try {
+                    val cacheJson = Json.encodeToString(updatedSemesters)
+                    userPreferences.setDualisCoursesCache(cacheJson)
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
             } catch (e: Exception) {
+                // If it fails, we keep the previous semester list and just clear loading
                 _uiState.value = _uiState.value.copy(
-                    loading = false,
-                    error = "Fehler beim Laden des Semesters ${semester.name}: ${e.message}"
+                    loading = false
                 )
             }
         }
@@ -232,4 +338,6 @@ class DualisViewModel(
             return DualisViewModel(dualisClient, credentialsManager, userPreferences, workManager) as T
         }
     }
+
+    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 }

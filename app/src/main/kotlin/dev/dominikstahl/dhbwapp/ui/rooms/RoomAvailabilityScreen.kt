@@ -23,9 +23,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Class
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.OutlinedTextField
+import dev.dominikstahl.dhbwapp.ui.components.BentoCard
+import dev.dominikstahl.dhbwapp.ui.components.DhbwErrorState
+import dev.dominikstahl.dhbwapp.ui.components.DhbwPullToRefreshBox
+import dev.dominikstahl.dhbwapp.ui.theme.DhbwTheme
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +40,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -75,12 +83,13 @@ fun RoomAvailabilityScreen(
     }
     val state by viewModel.uiState.collectAsState()
     var onlyFreeRooms by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     var selectedRoom by remember { mutableStateOf<StableRoom?>(null) }
 
-    val filteredRooms = if (onlyFreeRooms) {
-        state.roomList.filter { it.isFree }
-    } else {
-        state.roomList
+    val filteredRooms = state.roomList.filter { room ->
+        val matchesFree = !onlyFreeRooms || room.isFree
+        val matchesQuery = searchQuery.isBlank() || room.name.contains(searchQuery.trim(), ignoreCase = true)
+        matchesFree && matchesQuery
     }
 
     // Client-side calculations to avoid duplicate counts in the statistics
@@ -88,9 +97,13 @@ fun RoomAvailabilityScreen(
     val freeRooms = state.roomList.count { it.isFree }
     val occupiedRooms = totalRooms - freeRooms
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    DhbwPullToRefreshBox(
+        isRefreshing = state.loading && state.roomList.isNotEmpty(),
+        onRefresh = { viewModel.loadRooms(site) },
+        modifier = Modifier.fillMaxSize(),
+    ) {
         when {
-            state.loading -> {
+            state.loading && state.roomList.isEmpty() -> {
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -99,23 +112,20 @@ fun RoomAvailabilityScreen(
                     CircularProgressIndicator()
                 }
             }
-            state.error != null -> {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text("Fehler: ${state.error}", color = MaterialTheme.colorScheme.error)
-                }
+            state.error != null && state.roomList.isEmpty() -> {
+                DhbwErrorState(
+                    message = state.error ?: "Unbekannter Fehler",
+                    onRetry = { viewModel.loadRooms(site) },
+                )
             }
             else -> {
                 LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
                     item(key = "header") {
                         Text(
                             text = "Raumverfügbarkeit",
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(vertical = 12.dp)
+                            modifier = Modifier.padding(vertical = 8.dp)
                         )
                     }
                     
@@ -124,11 +134,31 @@ fun RoomAvailabilityScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            StatCard("Frei", freeRooms, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                            StatCard("Belegt", occupiedRooms, MaterialTheme.colorScheme.error, Modifier.weight(1f))
+                            StatCard("Frei", freeRooms, DhbwTheme.colors.success, Modifier.weight(1f))
+                            StatCard("Belegt", occupiedRooms, DhbwTheme.colors.danger, Modifier.weight(1f))
                             StatCard("Gesamt", totalRooms, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
                         }
                         Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                    item(key = "search") {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Raum suchen (z.B. A1.01)...") },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(Icons.Default.Clear, contentDescription = "Suche leeren")
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                     }
 
                     item(key = "filters") {
@@ -184,16 +214,13 @@ fun RoomAvailabilityScreen(
 
 @Composable
 private fun StatCard(label: String, value: Int, color: Color, modifier: Modifier = Modifier) {
-    Card(
+    BentoCard(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        cornerRadius = 16.dp,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(

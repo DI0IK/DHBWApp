@@ -6,7 +6,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -41,7 +43,7 @@ fun NextcloudBrowserScreen(
                 },
                 actions = {
                     IconButton(onClick = onLogout) {
-                        Icon(Icons.Default.Logout, contentDescription = "Abmelden")
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Abmelden")
                     }
                     IconButton(onClick = { viewModel.refresh() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Aktualisieren")
@@ -109,8 +111,10 @@ fun NextcloudBrowserScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     items(uiState.files, key = { it.path }) { file ->
+                        val downloaded = remember(file.path) { viewModel.isFileDownloaded(file) }
                         FileListItem(
                             file = file,
+                            downloaded = downloaded,
                             onClick = {
                                 if (file.isDirectory) {
                                     viewModel.navigateToFolder(file.path)
@@ -169,6 +173,7 @@ private fun BreadcrumbBar(
 @Composable
 private fun FileListItem(
     file: NextcloudFile,
+    downloaded: Boolean,
     onClick: () -> Unit
 ) {
     Card(
@@ -211,6 +216,14 @@ private fun FileListItem(
                     )
                 }
             }
+            if (downloaded && !file.isDirectory) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = "Heruntergeladen",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
         }
     }
 }
@@ -225,7 +238,7 @@ private fun getFileIcon(contentType: String?, fileName: String): androidx.compos
         ext in listOf("mp4", "mov", "avi", "mkv") -> Icons.Default.Videocam
         ext in listOf("mp3", "wav", "flac", "aac") -> Icons.Default.AudioFile
         contentType?.startsWith("text/") == true -> Icons.Default.Description
-        else -> Icons.Default.InsertDriveFile
+        else -> Icons.AutoMirrored.Filled.InsertDriveFile
     }
 }
 

@@ -25,7 +25,7 @@ val downloadDhbwSpec by tasks.registering {
     outputs.file(dhbwSpecFile)
 
     doLast {
-        val specUrl = "https://api.dhbw.dev/openapi.json"
+        val specUrl = "https://api.dhbw.app/openapi.json"
         logger.lifecycle("Fetching DHBW OpenAPI spec from: $specUrl")
 
         try {

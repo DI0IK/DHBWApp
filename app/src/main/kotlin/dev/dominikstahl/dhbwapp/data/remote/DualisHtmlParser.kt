@@ -10,6 +10,84 @@ import java.util.regex.Pattern
 object DualisHtmlParser {
 
     private val EXAM_LINK_PATTERN = Pattern.compile("""dl_popUp\("(.+?)","Resultdetails"""")
+    private val WHITESPACE_REGEX = "\\s+".toRegex()
+
+    internal fun isMeaningfulGrade(grade: String): Boolean {
+        val normalized = grade.trim().lowercase()
+        return normalized.isNotEmpty() &&
+            normalized != "-" &&
+            normalized != "--" &&
+            normalized != "noch nicht gesetzt" &&
+            normalized != "k.a." &&
+            normalized != "n/a"
+    }
+
+    private fun normalizeKey(id: String, name: String): String {
+        val cleanId = id.trim().lowercase().replace(WHITESPACE_REGEX, " ")
+        val cleanName = name.trim().lowercase().replace(WHITESPACE_REGEX, " ")
+        return "$cleanId|$cleanName"
+    }
+
+    internal fun deduplicateSemesterCourses(courses: List<DualisSemesterCourse>): List<DualisSemesterCourse> {
+        val merged = linkedMapOf<String, DualisSemesterCourse>()
+        for (course in courses) {
+            val key = normalizeKey(course.number, course.name)
+            val existing = merged[key]
+            if (existing == null) {
+                merged[key] = course
+            } else {
+                val incomingHasGrade = isMeaningfulGrade(course.grade)
+                val existingHasGrade = isMeaningfulGrade(existing.grade)
+                val bestGrade = when {
+                    incomingHasGrade && !existingHasGrade -> course.grade
+                    existingHasGrade -> existing.grade
+                    course.grade.isNotBlank() -> course.grade
+                    else -> existing.grade
+                }
+                val bestCredits = existing.credits.ifBlank { course.credits }
+                val bestExamLink = if (incomingHasGrade && !existingHasGrade) {
+                    course.examLink ?: existing.examLink
+                } else {
+                    existing.examLink ?: course.examLink
+                }
+                val mergedExams = (existing.exams + course.exams).distinct()
+                merged[key] = existing.copy(
+                    grade = bestGrade,
+                    credits = bestCredits,
+                    examLink = bestExamLink,
+                    exams = mergedExams,
+                )
+            }
+        }
+        return merged.values.toList()
+    }
+
+    internal fun deduplicateOverallCourses(courses: List<DualisOverallCourse>): List<DualisOverallCourse> {
+        val merged = linkedMapOf<String, DualisOverallCourse>()
+        for (course in courses) {
+            val key = normalizeKey(course.moduleID, course.moduleName)
+            val existing = merged[key]
+            if (existing == null) {
+                merged[key] = course
+            } else {
+                val incomingHasGrade = isMeaningfulGrade(course.grade)
+                val existingHasGrade = isMeaningfulGrade(existing.grade)
+                val bestGrade = when {
+                    incomingHasGrade && !existingHasGrade -> course.grade
+                    existingHasGrade -> existing.grade
+                    course.grade.isNotBlank() -> course.grade
+                    else -> existing.grade
+                }
+                val bestCredits = existing.credits.ifBlank { course.credits }
+                merged[key] = existing.copy(
+                    grade = bestGrade,
+                    credits = bestCredits,
+                    passed = existing.passed || course.passed,
+                )
+            }
+        }
+        return merged.values.toList()
+    }
 
     fun parseSemesters(html: String): List<DualisSemester> {
         val document = Jsoup.parse(html)
@@ -60,7 +138,7 @@ object DualisHtmlParser {
                 )
             }
         }
-        return courses
+        return deduplicateSemesterCourses(courses)
     }
 
     fun parseExams(html: String): List<DualisExam> {
@@ -141,7 +219,7 @@ object DualisHtmlParser {
         return DualisOverallData(
             earnedCredits = earnedCredits,
             neededCredits = neededCredits,
-            courses = courses
+            courses = deduplicateOverallCourses(courses)
         )
     }
 

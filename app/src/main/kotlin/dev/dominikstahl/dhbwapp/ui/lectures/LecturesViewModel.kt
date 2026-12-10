@@ -15,6 +15,7 @@ import java.time.temporal.TemporalAdjusters
 import java.time.DayOfWeek
 
 import dev.dominikstahl.dhbwapp.data.repository.TimetableRepository
+import dev.dominikstahl.dhbwapp.data.local.UserPreferences
 import kotlinx.coroutines.Job
 
 data class LecturesUiState(
@@ -26,6 +27,7 @@ data class LecturesUiState(
 
 class LecturesViewModel(
     private val timetableRepository: TimetableRepository,
+    private val userPreferences: UserPreferences,
     private var course: String,
 ) : ViewModel() {
 
@@ -70,11 +72,13 @@ class LecturesViewModel(
             _uiState.value = _uiState.value.copy(loading = true)
             try {
                 timetableRepository.syncLectures(course)
-                _uiState.value = _uiState.value.copy(loading = false)
+                userPreferences.setLecturesLastSyncTime(System.currentTimeMillis())
+                _uiState.value = _uiState.value.copy(loading = false, error = null)
             } catch (e: Exception) {
+                val hasCachedData = currentLectures.isNotEmpty()
                 _uiState.value = _uiState.value.copy(
                     loading = false,
-                    error = e.message ?: "Fehler beim Laden der Vorlesungen",
+                    error = if (hasCachedData) null else (e.message ?: "Fehler beim Laden der Vorlesungen"),
                 )
             }
         }
@@ -139,11 +143,12 @@ class LecturesViewModel(
 
     class Factory(
         private val timetableRepository: TimetableRepository,
+        private val userPreferences: UserPreferences,
         private val course: String,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return LecturesViewModel(timetableRepository, course) as T
+            return LecturesViewModel(timetableRepository, userPreferences, course) as T
         }
     }
 }

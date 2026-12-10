@@ -101,8 +101,12 @@ class MoodleViewModel(
             try {
                 repository.syncMoodle(session.siteUrl, session.token, session.userId)
                 userPreferences.setMoodleLastSyncTime(System.currentTimeMillis())
+                _uiState.value = _uiState.value.copy(error = null)
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(error = e.message ?: "Synchronisierung fehlgeschlagen")
+                val hasCachedData = _uiState.value.courses.isNotEmpty()
+                _uiState.value = _uiState.value.copy(
+                    error = if (hasCachedData) null else (e.message ?: "Synchronisierung fehlgeschlagen")
+                )
             } finally {
                 _uiState.value = _uiState.value.copy(isSyncing = false)
             }

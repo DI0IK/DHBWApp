@@ -1,11 +1,15 @@
 package dev.dominikstahl.dhbwapp.ui.settings
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -14,6 +18,8 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,11 +28,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.dominikstahl.dhbwapp.data.remote.ApiClient
+import dev.dominikstahl.dhbwapp.ui.components.BentoCard
+import dev.dominikstahl.dhbwapp.ui.components.DhbwErrorState
+import dev.dominikstahl.dhbwapp.ui.components.DhbwTopBar
+import dev.dominikstahl.dhbwapp.ui.components.SectionHeader
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,6 +49,9 @@ fun SettingsScreen(
     onSiteSelected: (String) -> Unit,
     onCourseSelected: (String) -> Unit,
     onUserTypeSelected: (String) -> Unit,
+    dynamicColorEnabled: Boolean = false,
+    onDynamicColorChange: (Boolean) -> Unit = {},
+    onBackClick: () -> Unit = {},
 ) {
     val viewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.Factory(apiClient),
@@ -73,23 +87,65 @@ fun SettingsScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text(
-            text = "Einstellungen",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = "Wähle deinen DHBW-Standort",
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            DhbwTopBar(
+                title = "Einstellungen",
+                onBackClick = onBackClick,
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            SectionHeader(title = "Erscheinungsbild")
+            BentoCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Dynamische Farben (Material You)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Verwendet Hintergrundbild-Farben statt des DHBW-Designs (ab Android 12).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = dynamicColorEnabled,
+                        onCheckedChange = onDynamicColorChange,
+                    )
+                }
+            }
 
-        when {
-            state.loading -> CircularProgressIndicator()
-            state.error != null -> Text("Fehler: ${state.error}", color = MaterialTheme.colorScheme.error)
-            else -> {
+            SectionHeader(title = "Studium & Campus")
+            BentoCard {
+                Text(
+                    text = "Wähle deinen DHBW-Standort",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                when {
+                    state.loading -> CircularProgressIndicator()
+                    state.error != null -> DhbwErrorState(
+                        message = state.error ?: "Unbekannter Fehler",
+                        onRetry = { /* Reload handled by ViewModel init */ },
+                    )
+                    else -> {
                 ExposedDropdownMenuBox(
                     expanded = siteExpanded,
                     onExpandedChange = { siteExpanded = !siteExpanded },
@@ -200,6 +256,8 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
+        }
         }
     }
 }
