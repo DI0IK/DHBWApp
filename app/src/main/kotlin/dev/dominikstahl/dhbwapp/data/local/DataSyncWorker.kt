@@ -85,14 +85,15 @@ class DataSyncWorker(
             }
         }
 
-        // 3. Sync Dualis grades if credentials exist
+        // 3. Sync Dualis grades if credentials exist and auto-login is not paused
         val credentialsManager = DualisCredentialsManager(applicationContext)
         val creds = credentialsManager.getCredentials()
-        if (creds != null) {
+        if (creds != null && credentialsManager.canAutoLogin()) {
             val dualisClient = DualisClient(httpClient)
             try {
                 // Log in
                 val session = dualisClient.login(creds.first, creds.second)
+                credentialsManager.recordLoginSuccess()
 
                 // Get semesters
                 val semesters = dualisClient.getSemesters(session)
@@ -137,6 +138,10 @@ class DataSyncWorker(
                 }
 
                 userPreferences.setLastSyncTime(System.currentTimeMillis())
+            } catch (e: dev.dominikstahl.dhbwapp.data.remote.DualisAuthException) {
+                e.printStackTrace()
+                credentialsManager.recordAuthFailure()
+                // Do not mark as retryable failure to avoid locking the Dualis account
             } catch (e: Exception) {
                 e.printStackTrace()
                 hasFailure = true

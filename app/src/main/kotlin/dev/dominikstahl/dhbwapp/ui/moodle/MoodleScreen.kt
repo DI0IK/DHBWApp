@@ -22,9 +22,17 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Attachment
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import dev.dominikstahl.dhbwapp.ui.components.BentoCard
+import dev.dominikstahl.dhbwapp.ui.components.DhbwEmptyState
+import dev.dominikstahl.dhbwapp.ui.components.DhbwPullToRefreshBox
+import dev.dominikstahl.dhbwapp.ui.components.DhbwTopBar
+import dev.dominikstahl.dhbwapp.ui.components.StatusPill
+import dev.dominikstahl.dhbwapp.ui.theme.DhbwTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -241,19 +249,13 @@ fun MoodleScreen(
         }
     } else {
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0.dp),
             topBar = {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text("Moodle Dashboard")
-                            Text(
-                                text = "Sync: $formattedSyncTime",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    },
-                    windowInsets = WindowInsets(0.dp),
+                DhbwTopBar(
+                    title = "Moodle",
+                    subtitle = "Sync: $formattedSyncTime",
+                    onBackClick = onBackClick,
                     actions = {
                         IconButton(onClick = { viewModel.triggerSync() }, enabled = !uiState.isSyncing) {
                             Icon(Icons.Default.Refresh, contentDescription = "Aktualisieren")
@@ -270,6 +272,9 @@ fun MoodleScreen(
                     .fillMaxSize()
                     .padding(paddingValues)
             ) {
+                var searchQuery by remember { mutableStateOf("") }
+                var assignmentFilter by remember { mutableStateOf("Alle") }
+
                 Column(modifier = Modifier.fillMaxSize()) {
                     if (uiState.isSyncing) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -277,8 +282,8 @@ fun MoodleScreen(
 
                     uiState.error?.let { err ->
                         Surface(
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            color = DhbwTheme.colors.dangerContainer,
+                            contentColor = DhbwTheme.colors.onDangerContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -292,32 +297,92 @@ fun MoodleScreen(
                         }
                     }
 
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text(if (selectedTab == 0) "Kurs suchen..." else "Aufgabe suchen...") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "Suche leeren")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+
                     TabRow(selectedTabIndex = selectedTab) {
                         Tab(
                             selected = selectedTab == 0,
                             onClick = { selectedTab = 0 },
-                            text = { Text("Kurse") }
+                            text = { Text("Kurse (${uiState.courses.size})") }
                         )
                         Tab(
                             selected = selectedTab == 1,
                             onClick = { selectedTab = 1 },
-                            text = { Text("Aufgaben") }
+                            text = { Text("Aufgaben (${uiState.assignments.size})") }
                         )
                     }
 
                     when (selectedTab) {
-                        0 -> MoodleCoursesTab(
-                            courses = uiState.courses,
-                            assignments = uiState.assignments,
-                            onCourseClick = onCourseClick,
-                            onRefresh = { viewModel.triggerSync() }
-                        )
-                        1 -> MoodleAssignmentsTab(
-                            courses = uiState.courses,
-                            assignments = uiState.assignments,
-                            onAssignmentClick = { selectedAssignmentId = it.id },
-                            onRefresh = { viewModel.triggerSync() }
-                        )
+                        0 -> {
+                            val filteredCourses = remember(uiState.courses, searchQuery) {
+                                val q = searchQuery.trim().lowercase()
+                                if (q.isEmpty()) uiState.courses
+                                else uiState.courses.filter {
+                                    it.fullName.lowercase().contains(q) || it.shortName.lowercase().contains(q)
+                                }
+                            }
+                            MoodleCoursesTab(
+                                courses = filteredCourses,
+                                assignments = uiState.assignments,
+                                isSyncing = uiState.isSyncing,
+                                onCourseClick = onCourseClick,
+                                onRefresh = { viewModel.triggerSync() }
+                            )
+                        }
+                        1 -> {
+                            val filteredAssignments = remember(uiState.assignments, searchQuery, assignmentFilter) {
+                                val q = searchQuery.trim().lowercase()
+                                uiState.assignments.filter { a ->
+                                    val matchesQuery = q.isEmpty() || a.name.lowercase().contains(q)
+                                    val matchesStatus = when (assignmentFilter) {
+                                        "Offen" -> !a.isSubmitted
+                                        "Abgegeben" -> a.isSubmitted
+                                        else -> true
+                                    }
+                                    matchesQuery && matchesStatus
+                                }
+                            }
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    listOf("Alle", "Offen", "Abgegeben").forEach { f ->
+                                        FilterChip(
+                                            selected = assignmentFilter == f,
+                                            onClick = { assignmentFilter = f },
+                                            label = { Text(f) },
+                                        )
+                                    }
+                                }
+                                MoodleAssignmentsTab(
+                                    courses = uiState.courses,
+                                    assignments = filteredAssignments,
+                                    isSyncing = uiState.isSyncing,
+                                    onAssignmentClick = { selectedAssignmentId = it.id },
+                                    onRefresh = { viewModel.triggerSync() }
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -340,52 +405,48 @@ fun MoodleCoursesTab(
     courses: List<CachedMoodleCourse>,
     assignments: List<CachedMoodleAssignment>,
     selectedCourseId: Int? = null,
+    isSyncing: Boolean = false,
     onCourseClick: (Int) -> Unit,
     onRefresh: () -> Unit
 ) {
+    DhbwPullToRefreshBox(
+        isRefreshing = isSyncing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     if (courses.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(32.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "Keine Kurse gefunden",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Button(onClick = onRefresh) {
-                    Text("Jetzt synchronisieren")
-                }
-            }
-        }
+        DhbwEmptyState(
+            title = "Keine Kurse gefunden",
+            message = "Synchronisiere Moodle oder passe deine Suche an.",
+            icon = Icons.AutoMirrored.Filled.Assignment,
+            actionLabel = "Jetzt synchronisieren",
+            onAction = onRefresh,
+        )
     } else {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            contentPadding = PaddingValues(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(courses, key = { it.id }) { course ->
                 val courseAssignments = assignments.filter { it.courseId == course.id }
                 val isSelected = course.id == selectedCourseId
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onCourseClick(course.id) },
-                    shape = RoundedCornerShape(8.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isSelected) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        }
-                    )
+                BentoCard(
+                    onClick = { onCourseClick(course.id) },
+                    containerColor = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
+                    borderColor = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    },
+                    contentPadding = PaddingValues(14.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -452,6 +513,7 @@ fun MoodleCoursesTab(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -459,31 +521,34 @@ fun MoodleAssignmentsTab(
     courses: List<CachedMoodleCourse>,
     assignments: List<CachedMoodleAssignment>,
     selectedAssignmentId: Int? = null,
+    isSyncing: Boolean = false,
     onAssignmentClick: (CachedMoodleAssignment) -> Unit,
     onRefresh: () -> Unit
 ) {
+    DhbwPullToRefreshBox(
+        isRefreshing = isSyncing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     if (assignments.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(32.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "Keine Aufgaben gefunden",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Button(onClick = onRefresh) {
-                    Text("Jetzt synchronisieren")
-                }
-            }
-        }
+        DhbwEmptyState(
+            title = "Keine Aufgaben gefunden",
+            message = "Aktuell gibt es keine passenden Aufgaben.",
+            icon = Icons.AutoMirrored.Filled.Assignment,
+            actionLabel = "Jetzt synchronisieren",
+            onAction = onRefresh,
+        )
     } else {
-        val groupedAssignments = remember(assignments) {
-            assignments.groupBy { it.courseId }
+        val groupedAssignments = remember(assignments, courses) {
+            val courseOrder = courses.withIndex().associate { it.value.id to it.index }
+            assignments
+                .groupBy { it.courseId }
+                .entries
+                .sortedWith(
+                    compareBy<Map.Entry<Int, List<CachedMoodleAssignment>>> {
+                        courseOrder[it.key] ?: Int.MAX_VALUE
+                    }.thenBy { it.key }
+                )
         }
 
         LazyColumn(
@@ -493,7 +558,7 @@ fun MoodleAssignmentsTab(
         ) {
             groupedAssignments.forEach { (courseId, courseAssignments) ->
                 val course = courses.find { it.id == courseId }
-                item {
+                item(key = "course_header_$courseId") {
                     Text(
                         text = course?.fullName ?: "Unbekannter Kurs",
                         style = MaterialTheme.typography.titleMedium,
@@ -502,7 +567,13 @@ fun MoodleAssignmentsTab(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                items(courseAssignments.sortedBy { it.dueDate }, key = { it.id }) { assignment ->
+                val sortedCourseAssignments = courseAssignments.sortedWith(
+                    compareBy<CachedMoodleAssignment> { if (it.dueDate > 0) 0 else 1 }
+                        .thenBy { it.dueDate }
+                        .thenBy { it.name.lowercase() }
+                        .thenBy { it.id }
+                )
+                items(sortedCourseAssignments, key = { it.id }) { assignment ->
                     val isSelected = assignment.id == selectedAssignmentId
                     MoodleAssignmentCard(
                         assignment = assignment,
@@ -513,6 +584,7 @@ fun MoodleAssignmentsTab(
                 }
             }
         }
+    }
     }
 }
 

@@ -43,6 +43,8 @@ fun NextcloudViewerScreen(
     val isText = ext == "txt"
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             TopAppBar(
                 title = { Text(file.name, maxLines = 1) },

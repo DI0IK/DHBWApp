@@ -59,7 +59,10 @@ object DualisHtmlParser {
                 )
             }
         }
-        return merged.values.toList()
+        return merged.values.sortedWith(
+            compareBy<DualisSemesterCourse> { it.number.trim().lowercase() }
+                .thenBy { it.name.trim().lowercase() }
+        )
     }
 
     internal fun deduplicateOverallCourses(courses: List<DualisOverallCourse>): List<DualisOverallCourse> {
@@ -86,7 +89,10 @@ object DualisHtmlParser {
                 )
             }
         }
-        return merged.values.toList()
+        return merged.values.sortedWith(
+            compareBy<DualisOverallCourse> { it.moduleID.trim().lowercase() }
+                .thenBy { it.moduleName.trim().lowercase() }
+        )
     }
 
     fun parseSemesters(html: String): List<DualisSemester> {
@@ -274,6 +280,15 @@ object DualisHtmlParser {
                 }
             }
         }
-        return documents
+        val docFmt = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+        return documents.sortedWith(
+            compareByDescending<DualisDocument> { doc ->
+                try {
+                    java.time.LocalDateTime.parse(doc.date.trim(), docFmt)
+                } catch (_: Exception) {
+                    java.time.LocalDateTime.MIN
+                }
+            }.thenBy { it.name.lowercase() }.thenBy { it.url }
+        )
     }
 }

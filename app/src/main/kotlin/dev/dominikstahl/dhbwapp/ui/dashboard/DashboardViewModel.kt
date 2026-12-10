@@ -84,15 +84,33 @@ class DashboardViewModel(
 
     fun unlockDualisAndLoadData() {
         val creds = credentialsManager.getCredentials() ?: return
+        if (!credentialsManager.canAutoLogin()) {
+            _uiState.value = _uiState.value.copy(
+                dualisLoading = false,
+                dualisError = "Automatischer Dualis-Login pausiert. Bitte in Dualis neu anmelden.",
+            )
+            return
+        }
         _uiState.value = _uiState.value.copy(dualisLoading = true, dualisError = null)
         viewModelScope.launch {
             try {
                 val session = dualisClient.login(creds.first, creds.second)
+                credentialsManager.recordLoginSuccess()
                 val gpaData = dualisClient.getGPA(session)
                 _uiState.value = _uiState.value.copy(
                     dualisUnlocked = true,
                     dualisGpa = gpaData,
                     dualisLoading = false
+                )
+            } catch (e: dev.dominikstahl.dhbwapp.data.remote.DualisAuthException) {
+                val disabled = credentialsManager.recordAuthFailure()
+                _uiState.value = _uiState.value.copy(
+                    dualisLoading = false,
+                    dualisError = if (disabled) {
+                        "Dualis-Login nach mehreren Fehlversuchen pausiert. Bitte in Dualis neu anmelden."
+                    } else {
+                        "Fehler beim Laden von Dualis: ${e.message}"
+                    }
                 )
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(

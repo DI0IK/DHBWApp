@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import dev.dominikstahl.dhbwapp.data.local.db.CachedMoodleAssignment
 import dev.dominikstahl.dhbwapp.data.local.db.CachedMoodleCourse
 import dev.dominikstahl.dhbwapp.data.local.db.CachedMoodleContent
+import dev.dominikstahl.dhbwapp.ui.components.DhbwTopBar
+import dev.dominikstahl.dhbwapp.ui.components.StatusPill
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -83,23 +85,12 @@ fun MoodleCourseDetailScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = course?.fullName ?: "Kurs Details",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                windowInsets = WindowInsets(0.dp),
-                navigationIcon = {
-                    if (showBackButton) {
-                        IconButton(onClick = onBackClick) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
-                        }
-                    }
-                }
+            DhbwTopBar(
+                title = course?.fullName ?: "Kurs Details",
+                onBackClick = if (showBackButton) onBackClick else null,
             )
         }
     ) { paddingValues ->
@@ -140,6 +131,7 @@ fun MoodleCourseDetailScreen(
                 val groupedContents = remember(contents) {
                     contents.groupBy { it.sectionName }
                 }
+                val collapsedSections = remember { mutableStateMapOf<String, Boolean>() }
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -169,15 +161,42 @@ fun MoodleCourseDetailScreen(
                     // 2. Show grouped contents/materials
                     groupedContents.forEach { (sectionName, sectionItems) ->
                         if (sectionItems.isNotEmpty()) {
-                            item {
-                                Text(
-                                    text = sectionName.ifEmpty { "Allgemein" },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
-                               )
+                            val sectionKey = sectionName.ifEmpty { "Allgemein" }
+                            val isCollapsed = collapsedSections[sectionKey] ?: false
+                            item(key = "section_$sectionKey") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { collapsedSections[sectionKey] = !isCollapsed }
+                                        .padding(top = 12.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Text(
+                                            text = sectionKey,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                        StatusPill(
+                                            text = "${sectionItems.size}",
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = if (isCollapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                                        contentDescription = if (isCollapsed) "Aufklappen" else "Zuklappen",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
+                            if (!isCollapsed) {
                             items(sectionItems, key = { it.id }) { item ->
                                 when (item.type) {
                                     "assign" -> {
@@ -286,6 +305,7 @@ fun MoodleCourseDetailScreen(
                                         )
                                     }
                                 }
+                            }
                             }
                         }
                     }

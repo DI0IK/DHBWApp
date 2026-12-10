@@ -15,6 +15,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 
+enum class NextcloudSortOrder(val label: String) {
+    NAME("Name"),
+    DATE("Datum"),
+    SIZE("Größe"),
+}
+
 data class NextcloudUiState(
     val isLoggedIn: Boolean = false,
     val isInitializing: Boolean = true,
@@ -23,7 +29,9 @@ data class NextcloudUiState(
     val isLoading: Boolean = false,
     val error: String? = null,
     val serverUrl: String = "",
-    val breadcrumbs: List<Breadcrumb> = listOf(Breadcrumb("/", "Root"))
+    val breadcrumbs: List<Breadcrumb> = listOf(Breadcrumb("/", "Root")),
+    val sortOrder: NextcloudSortOrder = NextcloudSortOrder.NAME,
+    val searchQuery: String = "",
 )
 
 data class Breadcrumb(
@@ -97,11 +105,22 @@ class NextcloudViewModel(
         _uiState.value = NextcloudUiState(isInitializing = false)
     }
 
+    fun setSortOrder(order: NextcloudSortOrder) {
+        _uiState.value = _uiState.value.copy(
+            sortOrder = order,
+            files = sortFiles(_uiState.value.files, order),
+        )
+    }
+
+    fun setSearchQuery(query: String) {
+        _uiState.value = _uiState.value.copy(searchQuery = query)
+    }
+
     fun loadFiles(path: String) {
         viewModelScope.launch {
             val cachedFiles = repository.getCachedFilesInDirectory(path)
             if (cachedFiles.isNotEmpty()) {
-                val sorted = cachedFiles.sortedByDescending { it.isDirectory }.sortedBy { it.name.lowercase() }
+                val sorted = sortFiles(cachedFiles, _uiState.value.sortOrder)
                 val breadcrumbs = buildBreadcrumbs(path)
                 _uiState.value = _uiState.value.copy(
                     files = sorted,
@@ -116,7 +135,7 @@ class NextcloudViewModel(
             val result = repository.listFiles(path, context.cacheDir)
             result.fold(
                 onSuccess = { files ->
-                    val sorted = files.sortedByDescending { it.isDirectory }.sortedBy { it.name.lowercase() }
+                    val sorted = sortFiles(files, _uiState.value.sortOrder)
                     val breadcrumbs = buildBreadcrumbs(path)
                     _uiState.value = _uiState.value.copy(
                         files = sorted,
@@ -148,7 +167,36 @@ class NextcloudViewModel(
             loadFiles(prevPath)
             return true
         }
+        val current = _uiState.value.currentPath
+        if (current != "/") {
+            val parent = current.trimEnd('/').substringBeforeLast('/', "")
+                .let { if (it.isEmpty()) "/" else it }
+            loadFiles(parent)
+            return true
+        }
         return false
+    }
+
+    companion object {
+        internal fun sortFiles(
+            files: List<NextcloudFile>,
+            sortOrder: NextcloudSortOrder = NextcloudSortOrder.NAME,
+        ): List<NextcloudFile> {
+            val comparator = when (sortOrder) {
+                NextcloudSortOrder.NAME -> compareByDescending<NextcloudFile> { it.isDirectory }
+                    .thenBy { it.name.lowercase() }
+                    .thenBy { it.path }
+                NextcloudSortOrder.DATE -> compareByDescending<NextcloudFile> { it.isDirectory }
+                    .thenByDescending { it.lastModified ?: "" }
+                    .thenBy { it.name.lowercase() }
+                    .thenBy { it.path }
+                NextcloudSortOrder.SIZE -> compareByDescending<NextcloudFile> { it.isDirectory }
+                    .thenByDescending { it.size }
+                    .thenBy { it.name.lowercase() }
+                    .thenBy { it.path }
+            }
+            return files.sortedWith(comparator)
+        }
     }
 
     fun refresh() {

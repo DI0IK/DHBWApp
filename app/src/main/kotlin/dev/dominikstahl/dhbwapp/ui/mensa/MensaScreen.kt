@@ -1,7 +1,9 @@
 package dev.dominikstahl.dhbwapp.ui.mensa
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,8 +28,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.FilterChip as M3FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.shape.CircleShape
+import dev.dominikstahl.dhbwapp.ui.components.DhbwEmptyState
+import dev.dominikstahl.dhbwapp.ui.components.DhbwErrorState
+import dev.dominikstahl.dhbwapp.ui.components.DhbwPullToRefreshBox
+import dev.dominikstahl.dhbwapp.ui.components.StatusPill
+import dev.dominikstahl.dhbwapp.ui.theme.DhbwTheme
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -73,35 +85,11 @@ private val dayFormat = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERM
 
 
 @Composable
-private fun FilterChip(
-    selected: Boolean,
-    onClick: () -> Unit,
-    label: String,
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(
-                if (selected) MaterialTheme.colorScheme.primaryContainer 
-                else MaterialTheme.colorScheme.surfaceContainer
-            )
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
 private fun FilterRow(
     filterVeggie: Boolean,
     onVeggieToggle: () -> Unit,
+    filterVegan: Boolean,
+    onVeganToggle: () -> Unit,
     filterUnder5: Boolean,
     onUnder5Toggle: () -> Unit,
     filterLowCo2: Boolean,
@@ -110,13 +98,15 @@ private fun FilterRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        FilterChip(selected = filterVeggie, onClick = onVeggieToggle, label = "🌱 Vegetarisch")
-        FilterChip(selected = filterUnder5, onClick = onUnder5Toggle, label = "💰 Unter 5€")
-        FilterChip(selected = filterLowCo2, onClick = onLowCo2Toggle, label = "🟢 Low CO₂")
+        M3FilterChip(selected = filterVegan, onClick = onVeganToggle, label = { Text("Vegan") })
+        M3FilterChip(selected = filterVeggie, onClick = onVeggieToggle, label = { Text("Vegetarisch") })
+        M3FilterChip(selected = filterUnder5, onClick = onUnder5Toggle, label = { Text("Unter 5 €") })
+        M3FilterChip(selected = filterLowCo2, onClick = onLowCo2Toggle, label = { Text("Low CO₂") })
     }
 }
 
@@ -146,12 +136,18 @@ fun MensaScreen(
     val sheetState = rememberModalBottomSheetState()
 
     var filterVeggie by remember { mutableStateOf(false) }
+    var filterVegan by remember { mutableStateOf(false) }
     var filterUnder5 by remember { mutableStateOf(false) }
     var filterLowCo2 by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    DhbwPullToRefreshBox(
+        isRefreshing = state.loading && days.isNotEmpty(),
+        onRefresh = { viewModel.loadMenus() },
+        modifier = Modifier.fillMaxSize(),
+    ) {
         when {
-            state.loading -> {
+            state.loading && days.isEmpty() -> {
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -160,35 +156,56 @@ fun MensaScreen(
                     CircularProgressIndicator()
                 }
             }
-            state.error != null -> {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text("Fehler: ${state.error}", color = MaterialTheme.colorScheme.error)
-                }
+            state.error != null && days.isEmpty() -> {
+                DhbwErrorState(
+                    message = state.error ?: "Unbekannter Fehler",
+                    onRetry = { viewModel.loadMenus() },
+                )
             }
             else -> {
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    if (mensaName.isNotEmpty()) {
-                        item(key = "header") {
-                            MensaHeader(mensaName)
+                    item(key = "header") {
+                        MensaHeader(
+                            name = mensaName.ifBlank { "Mensa" },
+                            isClosed = selectedDay?.closed == true,
+                            userType = userType ?: "Studierende",
+                        )
+                    }
+                    if (days.isNotEmpty()) {
+                        item(key = "day_strip") {
+                            MensaDayStrip(
+                                days = days,
+                                selectedDayIndex = state.selectedDayIndex,
+                                onDaySelect = { viewModel.selectDay(it) },
+                            )
                         }
                     }
-                    item(key = "date_selector") {
-                        DateSelector(
-                            dateText = if (selectedDay != null) formatDate(selectedDay.date) else "",
-                            onPrevious = { viewModel.previousDay() },
-                            onNext = { viewModel.nextDay() },
-                            hasPrevious = state.selectedDayIndex > 0,
-                            hasNext = state.selectedDayIndex < days.lastIndex,
+                    item(key = "search") {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Gericht suchen...") },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(Icons.Default.Clear, contentDescription = "Suche leeren")
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
                         )
                     }
                     item(key = "filters") {
                         FilterRow(
                             filterVeggie = filterVeggie,
                             onVeggieToggle = { filterVeggie = !filterVeggie },
+                            filterVegan = filterVegan,
+                            onVeganToggle = { filterVegan = !filterVegan },
                             filterUnder5 = filterUnder5,
                             onUnder5Toggle = { filterUnder5 = !filterUnder5 },
                             filterLowCo2 = filterLowCo2,
@@ -200,10 +217,20 @@ fun MensaScreen(
                             DayContent(
                                 day = selectedDay,
                                 filterVeggie = filterVeggie,
+                                filterVegan = filterVegan,
                                 filterUnder5 = filterUnder5,
                                 filterLowCo2 = filterLowCo2,
+                                searchQuery = searchQuery,
                                 userType = userType,
                                 onItemClick = { selectedItem = it }
+                            )
+                        }
+                    } else {
+                        item(key = "empty_days") {
+                            DhbwEmptyState(
+                                title = "Kein Speiseplan",
+                                message = "Für diesen Standort sind aktuell keine Mensadaten verfügbar.",
+                                icon = Icons.Default.Restaurant,
                             )
                         }
                     }
@@ -223,13 +250,91 @@ fun MensaScreen(
 }
 
 @Composable
-private fun MensaHeader(name: String) {
-    Text(
-        text = name,
-        style = MaterialTheme.typography.headlineSmall,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
-    )
+private fun MensaHeader(
+    name: String,
+    isClosed: Boolean,
+    userType: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 4.dp),
+            ) {
+                StatusPill(
+                    text = if (isClosed) "Geschlossen" else "Geöffnet",
+                    containerColor = if (isClosed) DhbwTheme.colors.dangerContainer else DhbwTheme.colors.successContainer,
+                    contentColor = if (isClosed) DhbwTheme.colors.onDangerContainer else DhbwTheme.colors.onSuccessContainer,
+                )
+                StatusPill(
+                    text = userType,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MensaDayStrip(
+    days: List<MenuDay>,
+    selectedDayIndex: Int,
+    onDaySelect: (Int) -> Unit,
+) {
+    val shortDayFmt = remember { DateTimeFormatter.ofPattern("EE dd.MM.", Locale.GERMANY) }
+    val today = remember { java.time.LocalDate.now() }
+    val tomorrow = remember { today.plusDays(1) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        days.forEachIndexed { index, day ->
+            val selected = index == selectedDayIndex
+            val label = remember(day.date) {
+                try {
+                    val parsed = java.time.OffsetDateTime.parse(day.date)
+                        .atZoneSameInstant(java.time.ZoneId.systemDefault())
+                        .toLocalDate()
+                    when (parsed) {
+                        today -> "Heute"
+                        tomorrow -> "Morgen"
+                        else -> parsed.format(shortDayFmt)
+                    }
+                } catch (_: Exception) {
+                    formatDate(day.date)
+                }
+            }
+            Surface(
+                onClick = { onDaySelect(index) },
+                shape = CircleShape,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -275,28 +380,48 @@ private fun DateSelector(
 private fun DayContent(
     day: MenuDay,
     filterVeggie: Boolean,
+    filterVegan: Boolean,
     filterUnder5: Boolean,
     filterLowCo2: Boolean,
+    searchQuery: String,
     userType: String?,
     onItemClick: (MergedMenuItem) -> Unit,
 ) {
+    val query = searchQuery.trim().lowercase()
+    fun List<MenuItem>.applyAllFilters(): List<MergedMenuItem> {
+        return groupMenuItems(this)
+            .filter { item ->
+                val matchesBase = item.matchesFilters(filterVeggie, filterUnder5, filterLowCo2, userType)
+                val matchesVegan = !filterVegan || getDishDiet(item.baseItem) == DishDiet.VEGAN
+                val matchesQuery = query.isEmpty() || item.baseItem.name.lowercase().contains(query)
+                matchesBase && matchesVegan && matchesQuery
+            }
+            .map { it.filterVariants(filterVeggie, filterUnder5, filterLowCo2, userType) }
+    }
+
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
         HorizontalDivider()
         if (day.closed) {
-            Text(
-                text = "Geschlossen",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 16.dp),
+            DhbwEmptyState(
+                title = "Mensa geschlossen",
+                message = "An diesem Tag gibt es leider kein Mensa-Angebot.",
+                icon = Icons.Default.Restaurant,
             )
         } else {
-            day.starters.orEmpty().let { items ->
-                val grouped = groupMenuItems(items)
-                    .filter { it.matchesFilters(filterVeggie, filterUnder5, filterLowCo2, userType) }
-                    .map { it.filterVariants(filterVeggie, filterUnder5, filterLowCo2, userType) }
-                if (grouped.isNotEmpty()) {
+            val starters = day.starters.orEmpty().applyAllFilters()
+            val mains = day.mainCourses.orEmpty().applyAllFilters()
+            val desserts = day.desserts.orEmpty().applyAllFilters()
+
+            if (starters.isEmpty() && mains.isEmpty() && desserts.isEmpty()) {
+                DhbwEmptyState(
+                    title = "Keine passenden Gerichte",
+                    message = "Passe deine Filter oder Suche an, um mehr Gerichte zu sehen.",
+                    icon = Icons.Default.Restaurant,
+                )
+            } else {
+                if (starters.isNotEmpty()) {
                     CategoryLabel("Vorspeisen")
-                    grouped.forEach { mergedItem ->
+                    starters.forEach { mergedItem ->
                         MenuItemCard(
                             mergedItem = mergedItem,
                             userType = userType,
@@ -304,14 +429,9 @@ private fun DayContent(
                         )
                     }
                 }
-            }
-            day.mainCourses.orEmpty().let { items ->
-                val grouped = groupMenuItems(items)
-                    .filter { it.matchesFilters(filterVeggie, filterUnder5, filterLowCo2, userType) }
-                    .map { it.filterVariants(filterVeggie, filterUnder5, filterLowCo2, userType) }
-                if (grouped.isNotEmpty()) {
+                if (mains.isNotEmpty()) {
                     CategoryLabel("Hauptgerichte")
-                    grouped.forEach { mergedItem ->
+                    mains.forEach { mergedItem ->
                         MenuItemCard(
                             mergedItem = mergedItem,
                             userType = userType,
@@ -319,14 +439,9 @@ private fun DayContent(
                         )
                     }
                 }
-            }
-            day.desserts.orEmpty().let { items ->
-                val grouped = groupMenuItems(items)
-                    .filter { it.matchesFilters(filterVeggie, filterUnder5, filterLowCo2, userType) }
-                    .map { it.filterVariants(filterVeggie, filterUnder5, filterLowCo2, userType) }
-                if (grouped.isNotEmpty()) {
+                if (desserts.isNotEmpty()) {
                     CategoryLabel("Desserts")
-                    grouped.forEach { mergedItem ->
+                    desserts.forEach { mergedItem ->
                         MenuItemCard(
                             mergedItem = mergedItem,
                             userType = userType,
@@ -369,11 +484,12 @@ private fun MenuItemCard(
             .fillMaxWidth()
             .padding(vertical = 6.dp)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = MaterialTheme.colorScheme.surface
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier

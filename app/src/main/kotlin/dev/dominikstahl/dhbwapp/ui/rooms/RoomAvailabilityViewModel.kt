@@ -39,6 +39,13 @@ class RoomAvailabilityViewModel(
     private val _uiState = MutableStateFlow(RoomsUiState())
     val uiState: StateFlow<RoomsUiState> = _uiState
 
+    fun selectDate(date: String, site: String) {
+        if (_uiState.value.selectedDate != date) {
+            _uiState.value = _uiState.value.copy(selectedDate = date)
+            loadRooms(site)
+        }
+    }
+
     fun loadRooms(site: String) {
         val date = _uiState.value.selectedDate
         viewModelScope.launch {

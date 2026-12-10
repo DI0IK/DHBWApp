@@ -21,6 +21,7 @@ import kotlinx.coroutines.Job
 data class LecturesUiState(
     val lectures: List<RaplaLectureEvent> = emptyList(),
     val selectedWeekIndex: Int = 0,
+    val todayWeekIndex: Int = 0,
     val loading: Boolean = false,
     val error: String? = null,
 )
@@ -62,7 +63,11 @@ class LecturesViewModel(
                 lectureWeeks = days.map { getMonday(it) }.distinct().sorted()
                 
                 val todayWeekIndex = findTodayWeekIndex(lectureWeeks)
-                _uiState.value = LecturesUiState(lectures = all, selectedWeekIndex = todayWeekIndex)
+                _uiState.value = LecturesUiState(
+                    lectures = all,
+                    selectedWeekIndex = todayWeekIndex,
+                    todayWeekIndex = todayWeekIndex,
+                )
             }
         }
     }
@@ -96,6 +101,11 @@ class LecturesViewModel(
         if (i < lectureWeeks.lastIndex) {
             _uiState.value = _uiState.value.copy(selectedWeekIndex = i + 1)
         }
+    }
+
+    fun jumpToTodayWeek() {
+        val target = findTodayWeekIndex(lectureWeeks)
+        _uiState.value = _uiState.value.copy(selectedWeekIndex = target)
     }
 
     fun lecturesForWeek(monday: LocalDate): Map<LocalDate, List<RaplaLectureEvent>> {

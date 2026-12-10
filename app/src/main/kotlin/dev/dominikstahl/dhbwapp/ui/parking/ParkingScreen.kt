@@ -44,6 +44,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.dominikstahl.dhbwapp.data.remote.ApiClient
 import dev.dominikstahl.dhbwapp.remote.models.ParkingLot
+import dev.dominikstahl.dhbwapp.ui.components.BentoCard
+import dev.dominikstahl.dhbwapp.ui.components.DhbwEmptyState
+import dev.dominikstahl.dhbwapp.ui.components.DhbwErrorState
+import dev.dominikstahl.dhbwapp.ui.components.DhbwPullToRefreshBox
+import dev.dominikstahl.dhbwapp.ui.components.StatusPill
+import dev.dominikstahl.dhbwapp.ui.theme.DhbwTheme
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -62,48 +68,85 @@ fun ParkingScreen(
     }
     val state by viewModel.uiState.collectAsState()
 
-    when {
-        state.loading -> {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                CircularProgressIndicator()
-            }
-        }
-        state.error != null -> {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text("Fehler: ${state.error}", color = MaterialTheme.colorScheme.error)
-            }
-        }
-        else -> {
-            LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                item(key = "header") {
-                    Text(
-                        text = "Parken",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    )
+    DhbwPullToRefreshBox(
+        isRefreshing = state.loading && state.parkingLots.isNotEmpty(),
+        onRefresh = { viewModel.loadParking(site) },
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        when {
+            state.loading && state.parkingLots.isEmpty() -> {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    CircularProgressIndicator()
                 }
-                if (state.parkingLots.isEmpty()) {
-                    item(key = "empty") {
+            }
+            state.error != null && state.parkingLots.isEmpty() -> {
+                DhbwErrorState(
+                    message = state.error ?: "Unbekannter Fehler",
+                    onRetry = { viewModel.loadParking(site) },
+                )
+            }
+            else -> {
+                val totalFree = state.parkingLots.sumOf { it.latestUtilization?.totalAvailable ?: 0 }
+                val totalCapacity = state.parkingLots.sumOf { it.totalCapacity ?: 0 }
+
+                LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    item(key = "header") {
                         Text(
-                            text = "Keine Parkdaten für diesen Standort",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 16.dp)
+                            text = "Parken",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(vertical = 8.dp)
                         )
                     }
-                } else {
-                    state.parkingLots.forEach { lot ->
-                        item(key = lot.id) {
-                            ParkingLotCard(lot)
+                    if (state.parkingLots.isNotEmpty() && totalCapacity > 0) {
+                        item(key = "summary") {
+                            BentoCard(
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = "Freie Parkplätze gesamt",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            text = "$totalFree / $totalCapacity",
+                                            style = MaterialTheme.typography.headlineSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                    StatusPill(
+                                        text = if (totalFree > 20) "Gut verfügbar" else if (totalFree > 0) "Wenig frei" else "Voll",
+                                        containerColor = if (totalFree > 20) DhbwTheme.colors.successContainer else if (totalFree > 0) DhbwTheme.colors.warningContainer else DhbwTheme.colors.dangerContainer,
+                                        contentColor = if (totalFree > 20) DhbwTheme.colors.onSuccessContainer else if (totalFree > 0) DhbwTheme.colors.onWarningContainer else DhbwTheme.colors.onDangerContainer,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (state.parkingLots.isEmpty()) {
+                        item(key = "empty") {
+                            DhbwEmptyState(
+                                title = "Keine Parkdaten",
+                                message = "Für diesen Standort sind aktuell keine Parkhäuser hinterlegt.",
+                                icon = Icons.Default.LocalParking,
+                            )
+                        }
+                    } else {
+                        state.parkingLots.forEach { lot ->
+                            item(key = lot.id) {
+                                ParkingLotCard(lot)
+                            }
                         }
                     }
                 }
@@ -115,9 +158,9 @@ fun ParkingScreen(
 @Composable
 fun getParkingProgressColor(ratio: Double): Color {
     return when {
-        ratio < 0.7 -> Color(0xFF2E7D32) // Green
-        ratio < 0.9 -> Color(0xFFEF6C00) // Orange
-        else -> Color(0xFFC62828) // Red
+        ratio < 0.7 -> DhbwTheme.colors.success
+        ratio < 0.9 -> DhbwTheme.colors.warning
+        else -> DhbwTheme.colors.danger
     }
 }
 

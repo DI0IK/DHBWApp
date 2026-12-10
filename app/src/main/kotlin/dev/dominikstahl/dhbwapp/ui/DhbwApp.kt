@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
@@ -232,6 +234,7 @@ fun DhbwApp(httpClient: HttpClient, userPreferences: UserPreferences) {
     val nextcloudSessionManager = remember { NextcloudSessionManager(context) }
     val nextcloudRepository = remember { NextcloudRepository(nextcloudClient, nextcloudSessionManager, database.nextcloudDao()) }
     val scope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { bottomNavItems.size })
 
     val isOnline by remember { dev.dominikstahl.dhbwapp.util.NetworkMonitor(context).isOnline }.collectAsState(initial = true)
     
@@ -241,15 +244,21 @@ fun DhbwApp(httpClient: HttpClient, userPreferences: UserPreferences) {
     val moodleSyncTime by userPreferences.moodleLastSyncTime.collectAsState(initial = null)
     val nextcloudSyncTime by userPreferences.nextcloudLastSyncTime.collectAsState(initial = null)
 
-    val currentSyncTime = remember(currentRoute, lecturesSyncTime, mensaSyncTime, dualisSyncTime, moodleSyncTime, nextcloudSyncTime) {
+    val currentSyncTime = remember(currentRoute, pagerState.currentPage, lecturesSyncTime, mensaSyncTime, dualisSyncTime, moodleSyncTime, nextcloudSyncTime) {
         when {
-            currentRoute == Screen.Lectures.route || currentRoute?.startsWith("entity_timetable/") == true -> lecturesSyncTime
-            currentRoute == Screen.Mensa.route -> mensaSyncTime
+            (currentRoute == Screen.Dashboard.route && pagerState.currentPage == 1) || currentRoute?.startsWith("entity_timetable/") == true -> lecturesSyncTime
+            currentRoute == Screen.Dashboard.route && pagerState.currentPage == 2 -> mensaSyncTime
             currentRoute == Screen.Dualis.route -> dualisSyncTime
             currentRoute == Screen.Moodle.route || currentRoute?.startsWith("moodle_course_detail/") == true || currentRoute?.startsWith("moodle_material/") == true -> moodleSyncTime
             currentRoute == Screen.Nextcloud.route || currentRoute?.startsWith("nextcloud_viewer") == true -> nextcloudSyncTime
             else -> listOfNotNull(lecturesSyncTime, mensaSyncTime, dualisSyncTime, moodleSyncTime, nextcloudSyncTime).maxOrNull()
         }
+    }
+
+    val activeTabRoute = if (currentRoute == Screen.Dashboard.route) {
+        bottomNavItems.getOrNull(pagerState.currentPage)?.screen?.route ?: Screen.Dashboard.route
+    } else {
+        currentRoute
     }
 
     val mainRoutes = listOf(Screen.Dashboard.route, Screen.Mensa.route, Screen.Lectures.route, Screen.More.route)
@@ -275,12 +284,15 @@ fun DhbwApp(httpClient: HttpClient, userPreferences: UserPreferences) {
             bottomBar = {
                 if (showBottomBar) {
                     DhbwFloatingBottomBar(
-                        currentRoute = currentRoute,
+                        currentRoute = activeTabRoute,
                         onNavigate = { screen ->
-                            if (currentRoute != screen.route) {
-                                navController.navigate(screen.route) {
-                                    popUpTo(Screen.Dashboard.route)
-                                    launchSingleTop = true
+                            val targetPage = bottomNavItems.indexOfFirst { it.screen == screen }
+                            if (targetPage >= 0) {
+                                if (currentRoute != Screen.Dashboard.route) {
+                                    navController.popBackStack(Screen.Dashboard.route, inclusive = false)
+                                }
+                                scope.launch {
+                                    pagerState.animateScrollToPage(targetPage)
                                 }
                             }
                         },
@@ -339,71 +351,80 @@ fun DhbwApp(httpClient: HttpClient, userPreferences: UserPreferences) {
                     )
                 }
                 composable(Screen.Dashboard.route) {
-                    DashboardScreen(
-                        timetableRepository = timetableRepository,
-                        mensaRepository = mensaRepository,
-                        moodleRepository = moodleRepository,
-                        apiClient = apiClient,
-                        dualisClient = dualisClient,
-                        credentialsManager = dualisCredentialsManager,
-                        userPreferences = userPreferences,
-                        site = selectedSite ?: "",
-                        course = selectedCourse ?: "",
-                        userType = currentUserType,
-                        onNavigateToTimetable = { navController.navigate(Screen.Lectures.route) },
-                        onNavigateToMensa = { navController.navigate(Screen.Mensa.route) },
-                        onNavigateToParking = { navController.navigate(Screen.Parking.route) },
-                        onNavigateToRooms = { navController.navigate(Screen.Rooms.route) },
-                        onNavigateToDualis = { navController.navigate(Screen.Dualis.route) },
-                        onNavigateToMoodle = { navController.navigate(Screen.Moodle.route) }
-                    )
-                }
-                composable(Screen.Mensa.route) {
-                    MensaScreen(
-                        mensaRepository = mensaRepository,
-                        userPreferences = userPreferences,
-                        site = selectedSite ?: "",
-                        userType = currentUserType,
-                    )
-                }
-                composable(Screen.Lectures.route) {
-                    LecturesScreen(
-                        timetableRepository = timetableRepository,
-                        userPreferences = userPreferences,
-                        course = selectedCourse ?: "",
-                        onEntityClick = { type, name ->
-                            navController.navigate("entity_timetable/$type/$name")
+                    HorizontalPager(
+                        state = pagerState,
+                        beyondViewportPageCount = 1,
+                        modifier = Modifier.fillMaxSize(),
+                    ) { page ->
+                        when (page) {
+                            0 -> DashboardScreen(
+                                timetableRepository = timetableRepository,
+                                mensaRepository = mensaRepository,
+                                moodleRepository = moodleRepository,
+                                apiClient = apiClient,
+                                dualisClient = dualisClient,
+                                credentialsManager = dualisCredentialsManager,
+                                userPreferences = userPreferences,
+                                site = selectedSite ?: "",
+                                course = selectedCourse ?: "",
+                                userType = currentUserType,
+                                onNavigateToTimetable = {
+                                    scope.launch { pagerState.animateScrollToPage(1) }
+                                },
+                                onNavigateToMensa = {
+                                    scope.launch { pagerState.animateScrollToPage(2) }
+                                },
+                                onNavigateToParking = { navController.navigate(Screen.Parking.route) },
+                                onNavigateToRooms = { navController.navigate(Screen.Rooms.route) },
+                                onNavigateToDualis = { navController.navigate(Screen.Dualis.route) },
+                                onNavigateToMoodle = { navController.navigate(Screen.Moodle.route) },
+                                onNavigateToNextcloud = { navController.navigate(Screen.Nextcloud.route) },
+                                onNavigateToDirectory = { navController.navigate(Screen.Directory.route) },
+                                pinnedShortcuts = pinnedShortcuts,
+                            )
+                            1 -> LecturesScreen(
+                                timetableRepository = timetableRepository,
+                                userPreferences = userPreferences,
+                                course = selectedCourse ?: "",
+                                onEntityClick = { type, name ->
+                                    navController.navigate("entity_timetable/$type/$name")
+                                }
+                            )
+                            2 -> MensaScreen(
+                                mensaRepository = mensaRepository,
+                                userPreferences = userPreferences,
+                                site = selectedSite ?: "",
+                                userType = currentUserType,
+                            )
+                            else -> MoreScreen(
+                                pinnedShortcuts = pinnedShortcuts,
+                                onTogglePinnedShortcut = { id ->
+                                    scope.launch { userPreferences.togglePinnedShortcut(id) }
+                                },
+                                onParkingClick = {
+                                    navController.navigate(Screen.Parking.route)
+                                },
+                                onRoomsClick = {
+                                    navController.navigate(Screen.Rooms.route)
+                                },
+                                onSettingsClick = {
+                                    navController.navigate(Screen.Settings.route)
+                                },
+                                onDirectoryClick = {
+                                    navController.navigate(Screen.Directory.route)
+                                },
+                                onDualisClick = {
+                                    navController.navigate(Screen.Dualis.route)
+                                },
+                                onMoodleClick = {
+                                    navController.navigate(Screen.Moodle.route)
+                                },
+                                onNextcloudClick = {
+                                    navController.navigate(Screen.Nextcloud.route)
+                                }
+                            )
                         }
-                    )
-                }
-                composable(Screen.More.route) {
-                    MoreScreen(
-                        pinnedShortcuts = pinnedShortcuts,
-                        onTogglePinnedShortcut = { id ->
-                            scope.launch { userPreferences.togglePinnedShortcut(id) }
-                        },
-                        onParkingClick = {
-                            navController.navigate(Screen.Parking.route)
-                        },
-                        onRoomsClick = {
-                            navController.navigate(Screen.Rooms.route)
-                        },
-                        onSettingsClick = {
-                            navController.navigate(Screen.Settings.route)
-                        },
-                        onDirectoryClick = {
-                            navController.navigate(Screen.Directory.route)
-                        },
-                        onDualisClick = {
-                            navController.navigate(Screen.Dualis.route)
-                        },
-                        onMoodleClick = {
-                            navController.navigate(Screen.Moodle.route)
-                        },
-                        onNextcloudClick = {
-                            navController.navigate(Screen.Nextcloud.route)
-                        }
-                    )
+                    }
                 }
                 composable(Screen.Dualis.route) {
                     DualisScreen(

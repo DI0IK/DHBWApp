@@ -10,6 +10,8 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import java.nio.charset.Charset
 
+class DualisAuthException(message: String) : Exception(message)
+
 class DualisClient(private val httpClient: HttpClient) {
 
     companion object {
@@ -42,20 +44,20 @@ class DualisClient(private val httpClient: HttpClient) {
             }
         }
         if (cookies.isEmpty()) {
-            throw Exception("Login fehlgeschlagen: Keine Session-Cookies erhalten.")
+            throw DualisAuthException("Login fehlgeschlagen: Ungültige Zugangsdaten oder keine Session-Cookies.")
         }
 
         val refreshHeader = response.headers["Refresh"] 
             ?: response.headers["refresh"]
         if (refreshHeader == null) {
-            throw Exception("Login fehlgeschlagen: Ungültige Antwort (kein Refresh-Header).")
+            throw DualisAuthException("Login fehlgeschlagen: Ungültige Zugangsdaten (kein Refresh-Header).")
         }
 
         // Parse refreshHeader for arguments:
         // 0; URL=/scripts/mgrqispi.dll?APPNAME=CampusNet&PRGNAME=COURSERESULTS&ARGUMENTS=-N000000000000000,-N000019,-N000000000000000,-N000324,-N000324,-N000324
         val argumentsSegment = refreshHeader.split("&")
             .firstOrNull { it.startsWith("ARGUMENTS=") }
-            ?: throw Exception("Login fehlgeschlagen: Keine Argumente im Refresh-Header gefunden.")
+            ?: throw DualisAuthException("Login fehlgeschlagen: Keine Argumente im Refresh-Header gefunden.")
 
         val refactoredArguments = refactorArguments(argumentsSegment)
 

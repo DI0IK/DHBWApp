@@ -1,9 +1,17 @@
 package dev.dominikstahl.dhbwapp.ui.nextcloud
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.dominikstahl.dhbwapp.ui.components.DhbwEmptyState
+import dev.dominikstahl.dhbwapp.ui.components.DhbwErrorState
+import dev.dominikstahl.dhbwapp.ui.components.DhbwPullToRefreshBox
+import dev.dominikstahl.dhbwapp.ui.components.DhbwTopBar
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
@@ -31,14 +39,26 @@ fun NextcloudBrowserScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
+    BackHandler(enabled = uiState.currentPath != "/") {
+        viewModel.navigateBack()
+    }
+
+    val filteredFiles = remember(uiState.files, uiState.searchQuery) {
+        val q = uiState.searchQuery.trim().lowercase()
+        if (q.isEmpty()) uiState.files
+        else uiState.files.filter { it.name.lowercase().contains(q) }
+    }
+
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
-            TopAppBar(
-                title = { Text("Nextcloud") },
-                windowInsets = WindowInsets(0.dp),
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
+            DhbwTopBar(
+                title = "Nextcloud",
+                subtitle = uiState.breadcrumbs.lastOrNull()?.takeIf { it.path != "/" }?.name,
+                onBackClick = {
+                    if (!viewModel.navigateBack()) {
+                        onBackClick()
                     }
                 },
                 actions = {
@@ -62,67 +82,88 @@ fun NextcloudBrowserScreen(
                 onBreadcrumbClick = { viewModel.navigateToBreadcrumb(it) }
             )
 
-            if (uiState.isLoading && uiState.files.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator()
-                }
-            } else if (uiState.error != null && uiState.files.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            Icons.Default.ErrorOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(48.dp),
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = uiState.error ?: "Fehler",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Button(onClick = { viewModel.refresh() }) {
-                            Text("Erneut versuchen")
+            OutlinedTextField(
+                value = uiState.searchQuery,
+                onValueChange = { viewModel.setSearchQuery(it) },
+                placeholder = { Text("Datei oder Ordner suchen...") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (uiState.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                            Icon(Icons.Default.Clear, contentDescription = "Suche leeren")
                         }
                     }
-                }
-            } else if (uiState.files.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Dieser Ordner ist leer.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                NextcloudSortOrder.entries.forEach { order ->
+                    FilterChip(
+                        selected = uiState.sortOrder == order,
+                        onClick = { viewModel.setSortOrder(order) },
+                        label = { Text(order.label) },
                     )
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(uiState.files, key = { it.path }) { file ->
-                        val downloaded = remember(file.path) { viewModel.isFileDownloaded(file) }
-                        FileListItem(
-                            file = file,
-                            downloaded = downloaded,
-                            onClick = {
-                                if (file.isDirectory) {
-                                    viewModel.navigateToFolder(file.path)
-                                } else {
-                                    onFileClick(file)
+            }
+
+            DhbwPullToRefreshBox(
+                isRefreshing = uiState.isLoading && uiState.files.isNotEmpty(),
+                onRefresh = { viewModel.refresh() },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
+                if (uiState.isLoading && uiState.files.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                } else if (uiState.error != null && uiState.files.isEmpty()) {
+                    DhbwErrorState(
+                        message = uiState.error ?: "Fehler",
+                        onRetry = { viewModel.refresh() },
+                    )
+                } else if (filteredFiles.isEmpty()) {
+                    DhbwEmptyState(
+                        title = if (uiState.files.isEmpty()) "Leerer Ordner" else "Keine Treffer",
+                        message = if (uiState.files.isEmpty()) {
+                            "Dieser Ordner enthält keine Dateien."
+                        } else {
+                            "Keine Dateien passen zu \"${uiState.searchQuery}\"."
+                        },
+                        icon = Icons.Default.FolderOpen,
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(filteredFiles, key = { it.path }) { file ->
+                            val downloaded = remember(file.path) { viewModel.isFileDownloaded(file) }
+                            FileListItem(
+                                file = file,
+                                downloaded = downloaded,
+                                onClick = {
+                                    if (file.isDirectory) {
+                                        viewModel.navigateToFolder(file.path)
+                                    } else {
+                                        onFileClick(file)
+                                    }
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
@@ -138,7 +179,8 @@ private fun BreadcrumbBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         breadcrumbs.forEachIndexed { index, crumb ->

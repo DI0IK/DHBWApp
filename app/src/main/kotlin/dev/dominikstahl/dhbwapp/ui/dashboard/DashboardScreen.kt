@@ -69,7 +69,12 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.material3.Button
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.CircleShape
+import dev.dominikstahl.dhbwapp.ui.theme.DhbwTheme
 import dev.dominikstahl.dhbwapp.data.repository.TimetableRepository
 import dev.dominikstahl.dhbwapp.data.repository.MensaRepository
 import dev.dominikstahl.dhbwapp.data.repository.MoodleRepository
@@ -100,7 +105,10 @@ fun DashboardScreen(
     onNavigateToParking: () -> Unit,
     onNavigateToRooms: () -> Unit,
     onNavigateToDualis: () -> Unit,
-    onNavigateToMoodle: () -> Unit
+    onNavigateToMoodle: () -> Unit,
+    onNavigateToNextcloud: () -> Unit = {},
+    onNavigateToDirectory: () -> Unit = {},
+    pinnedShortcuts: Set<String> = setOf("dualis", "rooms", "moodle"),
 ) {
     val viewModel: DashboardViewModel = viewModel(
         factory = DashboardViewModel.Factory(
@@ -143,6 +151,11 @@ fun DashboardScreen(
         }
     }
 
+    DhbwPullToRefreshBox(
+        isRefreshing = state.loading,
+        onRefresh = { viewModel.loadDashboardData() },
+        modifier = Modifier.fillMaxSize(),
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -151,7 +164,7 @@ fun DashboardScreen(
     ) {
         // Welcoming Header
         Text(
-            text = "Hallo!",
+            text = "Heute",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
@@ -160,10 +173,41 @@ fun DashboardScreen(
             text = "DHBW $site" + if (course.isNotBlank()) " • $course" else "",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 24.dp)
+            modifier = Modifier.padding(bottom = 12.dp)
         )
 
-        if (state.loading) {
+        if (pinnedShortcuts.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if ("dualis" in pinnedShortcuts) {
+                    DashboardShortcutPill("Dualis", Icons.AutoMirrored.Filled.FactCheck) {
+                        if (state.dualisUnlocked || !state.dualisCredentialsExist) onNavigateToDualis() else triggerBiometric()
+                    }
+                }
+                if ("rooms" in pinnedShortcuts) {
+                    DashboardShortcutPill("Räume", Icons.Default.MeetingRoom, onNavigateToRooms)
+                }
+                if ("moodle" in pinnedShortcuts) {
+                    DashboardShortcutPill("Moodle", Icons.AutoMirrored.Filled.Assignment, onNavigateToMoodle)
+                }
+                if ("nextcloud" in pinnedShortcuts) {
+                    DashboardShortcutPill("Nextcloud", Icons.Default.Cloud, onNavigateToNextcloud)
+                }
+                if ("parking" in pinnedShortcuts) {
+                    DashboardShortcutPill("Parken", Icons.Default.LocalParking, onNavigateToParking)
+                }
+                if ("directory" in pinnedShortcuts) {
+                    DashboardShortcutPill("Verzeichnis", Icons.Default.Search, onNavigateToDirectory)
+                }
+            }
+        }
+
+        if (state.loading && state.upcomingLectures.isEmpty() && state.todayMensaMeals.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -214,6 +258,55 @@ fun DashboardScreen(
                             }
                         }
                     }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // 2-Column Bento Quick Stats Row (Räume + Parken / Dualis)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                BentoCard(
+                    onClick = onNavigateToRooms,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = "Freie Räume",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = state.roomStats?.free?.toString() ?: "—",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = DhbwTheme.colors.success,
+                    )
+                }
+                BentoCard(
+                    onClick = {
+                        if (state.dualisUnlocked || !state.dualisCredentialsExist) {
+                            onNavigateToDualis()
+                        } else {
+                            triggerBiometric()
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = "Gesamt-GPA",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (state.dualisUnlocked) (state.dualisGpa?.totalGPA ?: "—") else "Gesperrt",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
 
@@ -548,6 +641,39 @@ fun DashboardScreen(
                     }
                 }
             }
+        }
+    }
+    }
+}
+
+@Composable
+private fun DashboardShortcutPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }

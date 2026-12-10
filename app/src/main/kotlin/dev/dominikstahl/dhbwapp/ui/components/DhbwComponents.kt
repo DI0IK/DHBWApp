@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,6 +53,7 @@ fun DhbwTopBar(
     title: String,
     subtitle: String? = null,
     onBackClick: (() -> Unit)? = null,
+    windowInsets: WindowInsets = WindowInsets(0.dp),
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     TopAppBar(
@@ -86,6 +88,7 @@ fun DhbwTopBar(
             }
         },
         actions = actions,
+        windowInsets = windowInsets,
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
             titleContentColor = MaterialTheme.colorScheme.onBackground,

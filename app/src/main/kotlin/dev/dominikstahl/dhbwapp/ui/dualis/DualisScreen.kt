@@ -118,6 +118,7 @@ fun DualisScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             DhbwTopBar(
                 title = "Dualis Noten",

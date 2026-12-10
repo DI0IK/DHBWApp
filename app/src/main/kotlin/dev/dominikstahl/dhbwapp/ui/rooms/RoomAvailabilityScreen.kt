@@ -3,8 +3,11 @@ package dev.dominikstahl.dhbwapp.ui.rooms
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import java.time.LocalDate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,12 +87,27 @@ fun RoomAvailabilityScreen(
     val state by viewModel.uiState.collectAsState()
     var onlyFreeRooms by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var selectedPrefix by remember { mutableStateOf<String?>(null) }
     var selectedRoom by remember { mutableStateOf<StableRoom?>(null) }
+
+    val availablePrefixes = remember(state.roomList) {
+        state.roomList
+            .mapNotNull { room ->
+                val firstChar = room.name.trim().firstOrNull()?.uppercaseChar()
+                if (firstChar != null && firstChar.isLetter()) firstChar.toString() else null
+            }
+            .groupingBy { it }
+            .eachCount()
+            .filterValues { it >= 2 }
+            .keys
+            .sorted()
+    }
 
     val filteredRooms = state.roomList.filter { room ->
         val matchesFree = !onlyFreeRooms || room.isFree
         val matchesQuery = searchQuery.isBlank() || room.name.contains(searchQuery.trim(), ignoreCase = true)
-        matchesFree && matchesQuery
+        val matchesPrefix = selectedPrefix == null || room.name.trim().startsWith(selectedPrefix!!, ignoreCase = true)
+        matchesFree && matchesQuery && matchesPrefix
     }
 
     // Client-side calculations to avoid duplicate counts in the statistics
@@ -128,6 +146,46 @@ fun RoomAvailabilityScreen(
                             modifier = Modifier.padding(vertical = 8.dp)
                         )
                     }
+
+                    item(key = "date_strip") {
+                        val today = remember { LocalDate.now() }
+                        val dateOptions = remember(today) {
+                            (0L..4L).map { offset ->
+                                val d = today.plusDays(offset)
+                                val iso = d.format(DateTimeFormatter.ISO_LOCAL_DATE)
+                                val label = when (offset) {
+                                    0L -> "Heute"
+                                    1L -> "Morgen"
+                                    else -> d.format(DateTimeFormatter.ofPattern("EE dd.MM.", java.util.Locale.GERMANY))
+                                }
+                                iso to label
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(bottom = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            dateOptions.forEach { (iso, label) ->
+                                val selected = state.selectedDate == iso
+                                Surface(
+                                    onClick = { viewModel.selectDate(iso, site) },
+                                    shape = CircleShape,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
+                                    contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                     
                     item(key = "stats") {
                         Row(
@@ -163,7 +221,9 @@ fun RoomAvailabilityScreen(
 
                     item(key = "filters") {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -177,6 +237,17 @@ fun RoomAvailabilityScreen(
                                 onClick = { onlyFreeRooms = !onlyFreeRooms },
                                 label = { Text("Nur freie Räume") }
                             )
+                            if (availablePrefixes.isNotEmpty()) {
+                                availablePrefixes.forEach { prefix ->
+                                    FilterChip(
+                                        selected = selectedPrefix == prefix,
+                                        onClick = {
+                                            selectedPrefix = if (selectedPrefix == prefix) null else prefix
+                                        },
+                                        label = { Text("Bau $prefix") },
+                                    )
+                                }
+                            }
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                     }

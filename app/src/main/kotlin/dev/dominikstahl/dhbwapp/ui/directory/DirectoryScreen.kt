@@ -41,6 +41,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.dominikstahl.dhbwapp.data.remote.ApiClient
+import dev.dominikstahl.dhbwapp.ui.components.DhbwEmptyState
+import dev.dominikstahl.dhbwapp.ui.components.DhbwErrorState
+import dev.dominikstahl.dhbwapp.ui.components.DhbwTopBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,9 +59,9 @@ fun DirectoryScreen(
     val state by viewModel.uiState.collectAsState()
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text("Verzeichnis", fontWeight = FontWeight.Bold) },
-            windowInsets = androidx.compose.foundation.layout.WindowInsets(0.dp)
+        DhbwTopBar(
+            title = "Verzeichnis",
+            onBackClick = onBackClick,
         )
 
         OutlinedTextField(
@@ -67,7 +70,7 @@ fun DirectoryScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            placeholder = { Text("Suchen...") },
+            placeholder = { Text("Dozent, Raum oder Kurs suchen...") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (state.searchQuery.isNotEmpty()) {
@@ -77,16 +80,20 @@ fun DirectoryScreen(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp)
+            shape = RoundedCornerShape(14.dp)
         )
 
-        val tabs = listOf("Dozenten", "Räume", "Kurse")
+        val tabs = listOf(
+            "Dozenten (${state.filteredLecturers.size})",
+            "Räume (${state.filteredRooms.size})",
+            "Kurse (${state.filteredCourses.size})",
+        )
         TabRow(selectedTabIndex = state.selectedTab) {
             tabs.forEachIndexed { index, title ->
                 Tab(
                     selected = state.selectedTab == index,
                     onClick = { viewModel.selectTab(index) },
-                    text = { Text(title) }
+                    text = { Text(title, maxLines = 1) }
                 )
             }
         }
@@ -103,15 +110,11 @@ fun DirectoryScreen(
                 }
             }
             state.error != null -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .weight(1f)
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("Fehler: ${state.error}", color = MaterialTheme.colorScheme.error)
-                }
+                DhbwErrorState(
+                    message = state.error ?: "Unbekannter Fehler",
+                    onRetry = { /* Reload handled by ViewModel */ },
+                    modifier = Modifier.weight(1f),
+                )
             }
             else -> {
                 val items = when (state.selectedTab) {

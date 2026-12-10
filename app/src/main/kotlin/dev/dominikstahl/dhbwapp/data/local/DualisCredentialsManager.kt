@@ -25,6 +25,9 @@ class DualisCredentialsManager(context: Context) {
         
         private const val PREF_IV = "dualisIV"
         private const val PREF_CREDENTIALS = "dualisCredentials"
+        private const val PREF_FAILED_ATTEMPTS = "dualisFailedAttempts"
+        private const val PREF_AUTO_LOGIN_DISABLED = "dualisAutoLoginDisabled"
+        const val MAX_FAILED_AUTO_LOGINS = 3
     }
 
     private fun getSecretKey(): SecretKey {
@@ -65,6 +68,8 @@ class DualisCredentialsManager(context: Context) {
             sharedPreferences.edit()
                 .putString(PREF_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
                 .putString(PREF_CREDENTIALS, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+                .putInt(PREF_FAILED_ATTEMPTS, 0)
+                .putBoolean(PREF_AUTO_LOGIN_DISABLED, false)
                 .apply()
         } catch (e: Exception) {
             e.printStackTrace()
@@ -98,10 +103,34 @@ class DualisCredentialsManager(context: Context) {
         return null
     }
 
+    fun canAutoLogin(): Boolean {
+        return !sharedPreferences.getBoolean(PREF_AUTO_LOGIN_DISABLED, false) &&
+            sharedPreferences.getInt(PREF_FAILED_ATTEMPTS, 0) < MAX_FAILED_AUTO_LOGINS
+    }
+
+    fun recordLoginSuccess() {
+        sharedPreferences.edit()
+            .putInt(PREF_FAILED_ATTEMPTS, 0)
+            .putBoolean(PREF_AUTO_LOGIN_DISABLED, false)
+            .apply()
+    }
+
+    fun recordAuthFailure(): Boolean {
+        val nextAttempts = sharedPreferences.getInt(PREF_FAILED_ATTEMPTS, 0) + 1
+        val shouldDisable = nextAttempts >= MAX_FAILED_AUTO_LOGINS
+        sharedPreferences.edit()
+            .putInt(PREF_FAILED_ATTEMPTS, nextAttempts)
+            .putBoolean(PREF_AUTO_LOGIN_DISABLED, shouldDisable)
+            .apply()
+        return shouldDisable
+    }
+
     fun clearCredentials() {
         sharedPreferences.edit()
             .remove(PREF_IV)
             .remove(PREF_CREDENTIALS)
+            .remove(PREF_FAILED_ATTEMPTS)
+            .remove(PREF_AUTO_LOGIN_DISABLED)
             .apply()
     }
 }

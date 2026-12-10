@@ -89,6 +89,12 @@ class MensaViewModel(
         }
     }
 
+    fun selectDay(index: Int) {
+        if (index in currentMenuDays.indices) {
+            _uiState.value = _uiState.value.copy(selectedDayIndex = index)
+        }
+    }
+
     private fun findTodayIndex(days: List<MenuDay>): Int {
         if (days.isEmpty()) return 0
         val today = LocalDate.now()

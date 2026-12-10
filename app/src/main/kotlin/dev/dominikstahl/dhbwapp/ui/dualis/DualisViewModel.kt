@@ -138,18 +138,33 @@ class DualisViewModel(
 
     private fun checkSavedCredentials() {
         val creds = credentialsManager.getCredentials()
-        if (creds != null) {
+        if (creds != null && credentialsManager.canAutoLogin()) {
             _uiState.value = _uiState.value.copy(isLocked = true)
+        } else if (creds != null) {
+            _uiState.value = _uiState.value.copy(
+                isLocked = false,
+                loginError = "Automatischer Login pausiert (zu viele Fehlversuche). Bitte Zugangsdaten erneut eingeben."
+            )
         }
     }
 
     fun unlockAndLogin() {
         val creds = credentialsManager.getCredentials()
         if (creds != null) {
+            if (!credentialsManager.canAutoLogin()) {
+                _uiState.value = _uiState.value.copy(
+                    isLocked = false,
+                    isAutoLoggingIn = false,
+                    loading = false,
+                    loginError = "Automatischer Login pausiert (zu viele Fehlversuche). Bitte Zugangsdaten erneut eingeben."
+                )
+                return
+            }
             _uiState.value = _uiState.value.copy(isLocked = false, isAutoLoggingIn = true, loading = true)
             viewModelScope.launch {
                 try {
                     val newSession = dualisClient.login(creds.first, creds.second)
+                    credentialsManager.recordLoginSuccess()
                     session = newSession
                     _uiState.value = _uiState.value.copy(
                         isLoggedIn = true,
@@ -157,6 +172,17 @@ class DualisViewModel(
                         loginError = null
                     )
                     loadData()
+                } catch (e: dev.dominikstahl.dhbwapp.data.remote.DualisAuthException) {
+                    val disabled = credentialsManager.recordAuthFailure()
+                    _uiState.value = _uiState.value.copy(
+                        isAutoLoggingIn = false,
+                        loading = false,
+                        loginError = if (disabled) {
+                            "Automatischer Login zum Schutz deines Accounts pausiert. Bitte Zugangsdaten erneut eingeben."
+                        } else {
+                            "Automatischer Login fehlgeschlagen: ${e.message}"
+                        }
+                    )
                 } catch (e: Exception) {
                     _uiState.value = _uiState.value.copy(
                         isAutoLoggingIn = false,
@@ -175,6 +201,7 @@ class DualisViewModel(
                 val newSession = dualisClient.login(email, password)
                 session = newSession
                 credentialsManager.saveCredentials(email, password)
+                credentialsManager.recordLoginSuccess()
                 _uiState.value = _uiState.value.copy(
                     isLoggedIn = true,
                     loading = false,
