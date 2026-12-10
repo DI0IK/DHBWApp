@@ -172,8 +172,8 @@ android {
         applicationId = "dev.dominikstahl.dhbwapp"
         minSdk = 30
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.5.1"
+        versionCode = 4
+        versionName = "1.5.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
