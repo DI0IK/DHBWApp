@@ -252,8 +252,18 @@ class DualisViewModel(
                     )
                 }
 
+                val existingByValue = _uiState.value.semesters.associateBy { it.value }
+                val mergedSemesters = semesterList.map { sem ->
+                    val prev = existingByValue[sem.value]
+                    if (sem.courses.isEmpty() && prev != null && prev.courses.isNotEmpty()) {
+                        sem.copy(courses = prev.courses)
+                    } else {
+                        sem
+                    }
+                }
+
                 _uiState.value = _uiState.value.copy(
-                    semesters = semesterList,
+                    semesters = mergedSemesters,
                     overallData = overall,
                     gpa = gpaData,
                     documents = docList,
@@ -262,7 +272,7 @@ class DualisViewModel(
                 )
 
                 try {
-                    userPreferences.setDualisCoursesCache(Json.encodeToString(semesterList))
+                    userPreferences.setDualisCoursesCache(Json.encodeToString(mergedSemesters))
                     userPreferences.setDualisOverallCache(Json.encodeToString(overall))
                     userPreferences.setDualisGpaCache(Json.encodeToString(gpaData))
                     userPreferences.setDualisDocumentsCache(Json.encodeToString(docList))

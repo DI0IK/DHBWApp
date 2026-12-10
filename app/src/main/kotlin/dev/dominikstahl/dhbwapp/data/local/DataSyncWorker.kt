@@ -16,6 +16,7 @@ import dev.dominikstahl.dhbwapp.data.repository.TimetableRepository
 import dev.dominikstahl.dhbwapp.data.repository.MensaRepository
 import dev.dominikstahl.dhbwapp.data.remote.ApiClient
 import dev.dominikstahl.dhbwapp.data.remote.DualisClient
+import dev.dominikstahl.dhbwapp.data.remote.DualisHtmlParser
 import dev.dominikstahl.dhbwapp.data.remote.DualisSemester
 import dev.dominikstahl.dhbwapp.data.remote.DualisSemesterCourse
 import dev.dominikstahl.dhbwapp.data.local.MoodleSessionManager
@@ -40,6 +41,56 @@ class DataSyncWorker(
     companion object {
         const val CHANNEL_ID = "dualis_updates"
         private const val NOTIFICATION_ID = 1001
+
+        internal fun findGradeChanges(
+            oldSemesters: List<DualisSemester>,
+            newSemesters: List<DualisSemester>
+        ): List<GradeChange> {
+            val oldCoursesBySemAndKey = mutableMapOf<Pair<String, String>, DualisSemesterCourse>()
+            val oldBestGradeByKey = mutableMapOf<String, String>()
+
+            for (oldSem in oldSemesters) {
+                for (oldCourse in oldSem.courses) {
+                    val courseKey = "${oldCourse.number.trim().lowercase()}|${oldCourse.name.trim().lowercase()}"
+                    oldCoursesBySemAndKey[oldSem.value to courseKey] = oldCourse
+                    if (DualisHtmlParser.isMeaningfulGrade(oldCourse.grade)) {
+                        oldBestGradeByKey[courseKey] = oldCourse.grade.trim()
+                    }
+                }
+            }
+
+            val changes = linkedMapOf<Pair<String, String>, GradeChange>()
+
+            for (newSem in newSemesters) {
+                for (newCourse in newSem.courses) {
+                    val rawNewGrade = newCourse.grade.trim()
+                    if (!DualisHtmlParser.isMeaningfulGrade(rawNewGrade)) continue
+
+                    val courseKey = "${newCourse.number.trim().lowercase()}|${newCourse.name.trim().lowercase()}"
+                    val oldCourse = oldCoursesBySemAndKey[newSem.value to courseKey]
+                    val knownGrade = oldCourse?.grade?.trim()?.takeIf { DualisHtmlParser.isMeaningfulGrade(it) }
+                        ?: oldBestGradeByKey[courseKey]
+
+                    val formattedNewGrade = if (rawNewGrade.equals("b", ignoreCase = true) || rawNewGrade.equals("bestanden", ignoreCase = true)) {
+                        "Bestanden"
+                    } else {
+                        rawNewGrade
+                    }
+
+                    when {
+                        knownGrade == null -> {
+                            changes[newCourse.name.trim().lowercase() to formattedNewGrade] =
+                                GradeChange(newCourse.name, formattedNewGrade, isNew = true)
+                        }
+                        knownGrade != rawNewGrade -> {
+                            changes[newCourse.name.trim().lowercase() to formattedNewGrade] =
+                                GradeChange(newCourse.name, formattedNewGrade, isNew = false)
+                        }
+                    }
+                }
+            }
+            return changes.values.toList()
+        }
     }
 
     override suspend fun doWork(): Result {
@@ -192,41 +243,6 @@ class DataSyncWorker(
         }
     }
 
-    private fun findGradeChanges(
-        oldSemesters: List<DualisSemester>,
-        newSemesters: List<DualisSemester>
-    ): List<GradeChange> {
-        val oldCoursesMap = oldSemesters.flatMap { it.courses }.associateBy { it.number.ifEmpty { it.name } }
-        val changes = mutableListOf<GradeChange>()
-
-        for (newSem in newSemesters) {
-            for (newCourse in newSem.courses) {
-                val courseKey = newCourse.number.ifEmpty { newCourse.name }
-                val oldCourse = oldCoursesMap[courseKey]
-
-                if (newCourse.grade.isNotBlank()) {
-                    val formattedNewGrade = if (newCourse.grade.equals("b", ignoreCase = true) || newCourse.grade.equals("bestanden", ignoreCase = true)) {
-                        "Bestanden"
-                    } else {
-                        newCourse.grade
-                    }
-
-                    if (oldCourse == null) {
-                        // Completely new course with a grade
-                        changes.add(GradeChange(newCourse.name, formattedNewGrade, isNew = true))
-                    } else if (oldCourse.grade.isBlank()) {
-                        // Grade added
-                        changes.add(GradeChange(newCourse.name, formattedNewGrade, isNew = true))
-                    } else if (oldCourse.grade != newCourse.grade) {
-                        // Grade updated
-                        changes.add(GradeChange(newCourse.name, formattedNewGrade, isNew = false))
-                    }
-                }
-            }
-        }
-        return changes
-    }
-
     private fun sendNotifications(changes: List<GradeChange>) {
         if (ActivityCompat.checkSelfPermission(
                 applicationContext,
@@ -287,7 +303,7 @@ class DataSyncWorker(
         }
     }
 
-    private data class GradeChange(
+    internal data class GradeChange(
         val courseName: String,
         val grade: String,
         val isNew: Boolean
