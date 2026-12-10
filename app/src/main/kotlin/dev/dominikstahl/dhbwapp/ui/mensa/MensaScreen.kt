@@ -494,137 +494,123 @@ private fun MenuItemCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min),
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .width(5.dp)
-                    .fillMaxHeight()
-                    .background(accentColor)
-            )
-
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .size(84.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(80.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (!baseItem.image.isNullOrBlank()) {
-                        AsyncImage(
-                            model = baseItem.image,
-                            contentDescription = cleanedName,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Restaurant,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            modifier = Modifier.size(32.dp)
-                        )
-                    }
+                if (!baseItem.image.isNullOrBlank()) {
+                    AsyncImage(
+                        model = baseItem.image,
+                        contentDescription = cleanedName,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Restaurant,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.size(30.dp)
+                    )
                 }
+            }
 
-                Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(14.dp))
 
-                Column(
-                    modifier = Modifier.weight(1f)
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f),
                     ) {
-                        Text(
+                        StatusPill(
                             text = labelText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = accentColor,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .background(bgColor, RoundedCornerShape(6.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                            containerColor = bgColor,
+                            contentColor = accentColor,
                         )
                         if (co2Val != null) {
-                            val co2Text = when {
-                                co2Val < 200 -> "🟢 Low CO₂"
-                                co2Val < 600 -> "🟡 Mid CO₂"
-                                else -> "🔴 High CO₂"
+                            val (co2Text, co2Bg, co2Fg) = when {
+                                co2Val < 200 -> Triple("CO₂ niedrig", DhbwTheme.colors.successContainer, DhbwTheme.colors.onSuccessContainer)
+                                co2Val < 600 -> Triple("CO₂ mittel", DhbwTheme.colors.warningContainer, DhbwTheme.colors.onWarningContainer)
+                                else -> Triple("CO₂ hoch", DhbwTheme.colors.dangerContainer, DhbwTheme.colors.onDangerContainer)
                             }
-                            Text(
+                            StatusPill(
                                 text = co2Text,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .background(
-                                        MaterialTheme.colorScheme.surfaceVariant,
-                                        RoundedCornerShape(6.dp)
-                                    )
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                containerColor = co2Bg,
+                                contentColor = co2Fg,
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Text(
-                        text = cleanedName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    if (mergedItem.variants.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                    val basePrice = baseItem.getPriceForUserType(userType)
+                    if (basePrice != null) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.primary,
                         ) {
-                            mergedItem.variants.forEach { variant ->
-                                val (varCleanedName, _) = remember(variant.name) { extractAllergensAndCleanName(variant.name) }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "• $varCleanedName",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    val variantPrice = variant.getPriceForUserType(userType)
-                                    if (variantPrice != null) {
-                                        Text(
-                                            text = priceFormat.format(variantPrice),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
+                            Text(
+                                text = priceFormat.format(basePrice),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
-                val basePrice = baseItem.getPriceForUserType(userType)
-                if (basePrice != null) {
-                    Text(
-                        text = priceFormat.format(basePrice),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                    )
+                Text(
+                    text = cleanedName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                if (mergedItem.variants.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        mergedItem.variants.forEach { variant ->
+                            val (varCleanedName, _) = remember(variant.name) { extractAllergensAndCleanName(variant.name) }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "• $varCleanedName",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                val variantPrice = variant.getPriceForUserType(userType)
+                                if (variantPrice != null) {
+                                    Text(
+                                        text = priceFormat.format(variantPrice),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

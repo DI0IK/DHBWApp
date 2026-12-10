@@ -24,6 +24,7 @@ class UserPreferences(private val context: Context) {
         private val DUALIS_DOCUMENTS_CACHE = stringPreferencesKey("dualis_documents_cache")
         private val NEWEST_GRADE_INFO = stringPreferencesKey("newest_grade_info")
         private val DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
+        private val CALENDAR_VIEW_MODE = booleanPreferencesKey("timetable_calendar_mode")
         private val PINNED_SHORTCUTS = stringSetPreferencesKey("pinned_shortcuts")
         private val DUALIS_LAST_SYNC_TIME = longPreferencesKey("dualis_last_sync_time")
         private val MOODLE_LAST_SYNC_TIME = longPreferencesKey("moodle_last_sync_time")
@@ -62,6 +63,10 @@ class UserPreferences(private val context: Context) {
 
     val dynamicColorEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[DYNAMIC_COLOR_ENABLED] ?: false
+    }
+
+    val calendarViewMode: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[CALENDAR_VIEW_MODE] ?: true
     }
 
     val pinnedShortcuts: Flow<Set<String>> = context.dataStore.data.map { prefs ->
@@ -137,6 +142,12 @@ class UserPreferences(private val context: Context) {
     suspend fun setDynamicColorEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[DYNAMIC_COLOR_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setCalendarViewMode(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[CALENDAR_VIEW_MODE] = enabled
         }
     }
 

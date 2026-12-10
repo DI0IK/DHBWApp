@@ -186,114 +186,134 @@ fun LectureCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min)
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Left color accent bar
-            Box(
-                modifier = Modifier
-                    .width(6.dp)
-                    .fillMaxHeight()
-                    .background(accentColor)
-            )
-            
+            // Left Editorial Time Rail
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(16.dp)
+                modifier = Modifier.width(56.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = formatTime(lecture.startTime),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (timing == LectureTiming.LIVE) DhbwTheme.colors.success else MaterialTheme.colorScheme.onSurface,
+                )
+                Box(
+                    modifier = Modifier
+                        .padding(vertical = 4.dp)
+                        .width(3.dp)
+                        .height(16.dp)
+                        .background(accentColor, RoundedCornerShape(2.dp))
+                )
+                Text(
+                    text = formatTime(lecture.endTime),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(
+                modifier = Modifier.weight(1f)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.AccessTime,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = accentColor.copy(alpha = 0.14f)
+                    ) {
                         Text(
-                            text = "${formatTime(lecture.startTime)} - ${formatTime(lecture.endTime)}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
+                            text = lecture.type,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accentColor,
                             fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
-                    
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (timing == LectureTiming.LIVE) {
-                            StatusPill(
-                                text = "Jetzt • ${remainingMins}m",
-                                containerColor = DhbwTheme.colors.successContainer,
-                                contentColor = DhbwTheme.colors.onSuccessContainer,
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = accentColor.copy(alpha = 0.15f)
-                        ) {
-                            Text(
-                                text = lecture.type,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = accentColor,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
+
+                    if (timing == LectureTiming.LIVE) {
+                        StatusPill(
+                            text = "Jetzt • ${remainingMins}m",
+                            containerColor = DhbwTheme.colors.successContainer,
+                            contentColor = DhbwTheme.colors.onSuccessContainer,
+                        )
                     }
                 }
-                
+
                 Spacer(modifier = Modifier.height(8.dp))
-                
+
                 Text(
                     text = lecture.name,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                
-                Spacer(modifier = Modifier.height(8.dp))
-                
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (lecture.rooms.isNotEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Place,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = lecture.rooms.joinToString(", "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+
+                if (lecture.rooms.isNotEmpty() || lecture.lecturers.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (lecture.rooms.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Place,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = lecture.rooms.joinToString(", "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
-                    }
-                    
-                    if (lecture.lecturers.isNotEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = lecture.lecturers.joinToString(", "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+
+                        if (lecture.lecturers.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = lecture.lecturers.joinToString(", "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -574,25 +594,23 @@ fun TimetableContent(
     onNextWeek: () -> Unit,
     onLectureClick: (MergedLectureEvent) -> Unit,
     modifier: Modifier = Modifier,
+    isCalendarMode: Boolean = false,
     onRefresh: (() -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
     headerContent: (@Composable () -> Unit)? = null
 ) {
     val selectedWeek = lectureWeeks.getOrNull(selectedWeekIndex)
-    var selectedTypeFilter by remember { mutableStateOf("Alle") }
-    val typeFilters = listOf("Alle", "Vorlesung", "Übung", "Klausur")
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
-
-    val filteredWeekLectures = remember(weekLectures, selectedTypeFilter) {
-        if (selectedTypeFilter == "Alle") {
-            weekLectures
-        } else {
-            val needle = selectedTypeFilter.lowercase()
-            weekLectures.mapValues { (_, list) ->
-                list.filter { it.type.lowercase().contains(needle) }
-            }.filterValues { it.isNotEmpty() }
-        }
+    val today = remember { LocalDate.now() }
+    var selectedCalendarDay by remember(selectedWeek) {
+        mutableStateOf(
+            when {
+                selectedWeek == null -> today
+                !today.isBefore(selectedWeek) && !today.isAfter(selectedWeek.plusDays(5)) -> today
+                else -> weekLectures.keys.firstOrNull() ?: selectedWeek
+            }
+        )
     }
 
     val contentBody: @Composable () -> Unit = {
@@ -613,8 +631,37 @@ fun TimetableContent(
                     modifier = modifier,
                 )
             }
+            isCalendarMode && selectedWeek != null -> {
+                Column(modifier = modifier.fillMaxSize()) {
+                    if (headerContent != null) {
+                        headerContent()
+                    }
+                    DateSelector(
+                        dateText = formatWeekRange(selectedWeek),
+                        onPrevious = onPreviousWeek,
+                        onNext = onNextWeek,
+                        hasPrevious = selectedWeekIndex > 0,
+                        hasNext = selectedWeekIndex < lectureWeeks.lastIndex,
+                    )
+                    CalendarWeekStrip(
+                        weekMonday = selectedWeek,
+                        selectedDay = selectedCalendarDay,
+                        weekLectures = weekLectures,
+                        onDaySelect = { selectedCalendarDay = it },
+                    )
+                    val dayEvents = remember(weekLectures, selectedCalendarDay) {
+                        weekLectures[selectedCalendarDay].orEmpty().mergeEvents()
+                    }
+                    DayTimelineGrid(
+                        day = selectedCalendarDay,
+                        events = dayEvents,
+                        onLectureClick = onLectureClick,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                }
+            }
             else -> {
-                val daysList = filteredWeekLectures.keys.toList()
+                val daysList = weekLectures.keys.toList()
                 LazyColumn(
                     state = listState,
                     modifier = modifier.fillMaxSize(),
@@ -633,62 +680,39 @@ fun TimetableContent(
                             hasNext = selectedWeekIndex < lectureWeeks.lastIndex,
                         )
                     }
-                    if (weekLectures.isNotEmpty()) {
-                        item(key = "day_jump_and_filters") {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    if (weekLectures.isNotEmpty() && daysList.size > 1) {
+                        item(key = "day_jump_strip") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                if (daysList.size > 1) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState())
-                                            .padding(horizontal = 16.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        val shortDayFmt = remember { DateTimeFormatter.ofPattern("EE dd.", Locale.GERMANY) }
-                                        daysList.forEach { day ->
-                                            val isToday = day == LocalDate.now()
-                                            Surface(
-                                                onClick = {
-                                                    val targetIndex = listState.layoutInfo.visibleItemsInfo.let { _ ->
-                                                        // Compute item index of day header
-                                                        var idx = if (headerContent != null) 3 else 2
-                                                        for (d in daysList) {
-                                                            if (d == day) break
-                                                            idx += 1 + (filteredWeekLectures[d]?.mergeEvents()?.size ?: 0)
-                                                        }
-                                                        idx
-                                                    }
-                                                    coroutineScope.launch { listState.animateScrollToItem(targetIndex) }
-                                                },
-                                                shape = CircleShape,
-                                                color = if (isToday) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                                                contentColor = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            ) {
-                                                Text(
-                                                    text = day.format(shortDayFmt),
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                                )
+                                val shortDayFmt = remember { DateTimeFormatter.ofPattern("EE dd.", Locale.GERMANY) }
+                                daysList.forEach { day ->
+                                    val isToday = day == LocalDate.now()
+                                    Surface(
+                                        onClick = {
+                                            val targetIndex = run {
+                                                var idx = if (headerContent != null) 3 else 2
+                                                for (d in daysList) {
+                                                    if (d == day) break
+                                                    idx += 1 + (weekLectures[d]?.mergeEvents()?.size ?: 0)
+                                                }
+                                                idx
                                             }
-                                        }
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
-                                        .padding(horizontal = 16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    typeFilters.forEach { filter ->
-                                        FilterChip(
-                                            selected = selectedTypeFilter == filter,
-                                            onClick = { selectedTypeFilter = filter },
-                                            label = { Text(filter) },
+                                            coroutineScope.launch { listState.animateScrollToItem(targetIndex) }
+                                        },
+                                        shape = CircleShape,
+                                        color = if (isToday) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                                        contentColor = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    ) {
+                                        Text(
+                                            text = day.format(shortDayFmt),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                         )
                                     }
                                 }
@@ -696,20 +720,16 @@ fun TimetableContent(
                         }
                     }
                     if (selectedWeek != null) {
-                        if (filteredWeekLectures.isEmpty()) {
+                        if (weekLectures.isEmpty()) {
                             item(key = "empty") {
                                 DhbwEmptyState(
                                     title = "Keine Vorlesungen",
-                                    message = if (selectedTypeFilter == "Alle") {
-                                        "In dieser Woche stehen keine Termine im Plan."
-                                    } else {
-                                        "Keine Termine für Filter \"$selectedTypeFilter\"."
-                                    },
+                                    message = "In dieser Woche stehen keine Termine im Plan.",
                                     icon = Icons.Default.CalendarToday,
                                 )
                             }
                         } else {
-                            filteredWeekLectures.forEach { (day, lectures) ->
+                            weekLectures.forEach { (day, lectures) ->
                                 item(key = "header_${day}") {
                                     val isToday = day == LocalDate.now()
                                     Row(
